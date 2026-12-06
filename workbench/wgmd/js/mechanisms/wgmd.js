@@ -75,11 +75,12 @@ const C = { evap: HUES.red, vap: HUES.ochre, cond: HUES.blue, out: HUES.grey };
 export default {
   id: 'wgmd',
   meta: {
-    pageTitle: 'How Water Gap Membrane Distillation (WGMD) Works',
+    pageTitle: 'Water Gap Membrane Distillation (WGMD)',
+    shortTitle: 'Water Gap Membrane Distillation (WGMD)',
     fig: 'Fig. 03',
-    caption: 'Flat-sheet WGMD · stagnant water gap · copper condensing plate',
-    title: 'How <em>water gap distillation</em> turns hot brine into pure distillate',
-    lede: 'A hydrophobic pore wall holds back liquid brine while water vapour diffuses across into a stagnant permeate gap against a cooled copper plate.',
+    caption: 'Flat-sheet WGMD · Hydrophobic PVDF · Stagnant Water Gap · Counter-Current Coolant',
+    title: 'Water Gap Membrane Distillation (WGMD)',
+    lede: 'Flat-sheet hydrophobic membrane · stagnant water gap · counter-current coolant',
     titleBlock: { title: 'WGMD test cell', dwg: 'MD-WG-003', scale: 'NTS' },
     alt: 'Interactive 3D cutaway of a Water Gap Membrane Distillation cell connected to a distillate cylinder',
     layout: 'sheet',
@@ -171,13 +172,13 @@ export default {
   ],
   actions: [{ label: 'Drain flask', run: (s) => { s.mech.draining = true; } }],
   view: {
-    target: [0.55, 2.05, 0],
-    dir: [1.8, 1.45, 5.8],
-    radius: 4.15,
-    radiusFigure: 4.1,
-    radiusCompact: 4.9,
-    minDist: 6,
-    maxDist: 38,
+    target: [0.45, 2.05, 0],
+    dir: [1.5, 1.35, 5.8],
+    radius: 3.35,
+    radiusFigure: 3.65,
+    radiusCompact: 4.15,
+    minDist: 5.5,
+    maxDist: 36,
     box: [[-2.8, 0, -1.0], [4.1, 4.35, 1.0]],
   },
   compactCallouts: [1, 3, 5, 6, 10],
@@ -199,9 +200,9 @@ export default {
     const C_VAP = new THREE.Color(C.vap);
     const C_COND = new THREE.Color(C.cond);
     const C_OUT = new THREE.Color(C.out);
-    const C_FEED_WARM = new THREE.Color('#d98e04');
+    const C_FEED_WARM = new THREE.Color('#d97706');
     const C_COPPER_BASE = new THREE.Color('#d39a63');
-    const C_COPPER_HOT = new THREE.Color('#df6f4a');
+    const C_COPPER_HOT = new THREE.Color('#dc2626');
     const tmpColor = new THREE.Color();
 
     /* ---------- ground line, baseplate, stand & clamping bolts ---------- */
@@ -414,8 +415,8 @@ export default {
     ], C.cond, { parent: flowGroup, count: 28, size: 5.5 });
 
     // Heat-flux conduction arrows across the water gap into the copper cooling plate
-    const heatShaftMat = new THREE.MeshBasicMaterial({ color: 0xe5482f, transparent: true, opacity: 0.85 });
-    const heatTipMat = new THREE.MeshBasicMaterial({ color: 0x2f7de1, transparent: true, opacity: 0.85 });
+    const heatShaftMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.85 });
+    const heatTipMat = new THREE.MeshBasicMaterial({ color: 0x0f52ba, transparent: true, opacity: 0.85 });
     const heatArrows = [1.15, 1.75, 2.35, 2.95].map((hy) => {
       const g = new THREE.Group();
       g.position.set(-0.34, hy, 0.83);
@@ -498,7 +499,7 @@ export default {
       new THREE.Vector3(coolXC + 0.08, 1.45, 0.14),
       new THREE.Vector3(1.22, 1.00, 0.08),
       new THREE.Vector3(1.82, 1.00, 0.08),
-    ], '#2f7de1', { parent: flowGroup, count: 38, size: 6.0 });
+    ], '#0f52ba', { parent: flowGroup, count: 38, size: 6.0 });
 
     /* ---------- Overflow weir, arched tube & graduated distillate cylinder ---------- */
     const weirCollar = part(new THREE.CylinderGeometry(0.13, 0.16, 0.24, 24), M.steel);
@@ -581,7 +582,7 @@ export default {
     parcel.renderOrder = 6;
     flowGroup.add(parcel);
 
-    const pulseMat = new THREE.LineBasicMaterial({ color: 0x2f7de1, transparent: true, opacity: 0 });
+    const pulseMat = new THREE.LineBasicMaterial({ color: 0x0f52ba, transparent: true, opacity: 0 });
     const condensePulse = inkRing(0.15, 0, pulseMat, 32);
     condensePulse.rotation.z = Math.PI / 2;
     condensePulse.position.set(GAP_X0 + 0.06, TRACK_PORE_Y, 0.44);

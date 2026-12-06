@@ -207,18 +207,18 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     if (G.red != null) {
       const [rx0, ry0] = gPt(G.red, 88), [rx1, ry1] = gPt(G.max, 88);
       const big = (G.max - G.red) / G.max * 240 > 180 ? 1 : 0;
-      s += `<path d="M${rx0} ${ry0} A88 88 0 ${big} 1 ${rx1} ${ry1}" fill="none" stroke="#e5482f" stroke-width="4"/>`;
+      s += `<path d="M${rx0} ${ry0} A88 88 0 ${big} 1 ${rx1} ${ry1}" fill="none" stroke="#dc2626" stroke-width="4"/>`;
     }
     const [ax0, ay0] = gPt(0, 92), [ax1, ay1] = gPt(G.max, 92);
-    s += `<path d="M${ax0} ${ay0} A92 92 0 1 1 ${ax1} ${ay1}" fill="none" stroke="rgba(22,27,38,.6)" stroke-width="1"/>`;
+    s += `<path d="M${ax0} ${ay0} A92 92 0 1 1 ${ax1} ${ay1}" fill="none" stroke="rgba(15,23,42,.35)" stroke-width="1"/>`;
     for (let v = 0; v <= G.max + 1e-6; v += G.minor) {
       const major = Math.abs(v / G.major - Math.round(v / G.major)) < 1e-6;
       const [x0, y0] = gPt(v, major ? 78 : 83), [x1, y1] = gPt(v, 91);
-      s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${G.red != null && v >= G.red ? '#e5482f' : INK_HEX}" stroke-width="${major ? 1.6 : 0.8}"/>`;
-      if (major) { const [tx, ty] = gPt(v, 66); s += `<text x="${tx}" y="${ty + 3.5}" text-anchor="middle" font-family="Geist Mono" font-size="10" fill="rgba(22,27,38,.8)">${G.tick ? G.tick(v) : v}</text>`; }
+      s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${G.red != null && v >= G.red ? '#dc2626' : INK_HEX}" stroke-width="${major ? 1.6 : 0.8}"/>`;
+      if (major) { const [tx, ty] = gPt(v, 66); s += `<text x="${tx}" y="${ty + 3.5}" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="rgba(15,23,42,.75)">${G.tick ? G.tick(v) : v}</text>`; }
     }
-    s += `<text x="100" y="58" text-anchor="middle" font-family="Geist Mono" font-size="7" letter-spacing="1.2" fill="rgba(22,27,38,.45)">${esc(G.label)}</text>`;
-    s += `<g id="needle"><line x1="100" y1="100" x2="100" y2="22" stroke="#e5482f" stroke-width="2" stroke-linecap="round"/><line x1="100" y1="100" x2="100" y2="114" stroke="#e5482f" stroke-width="2.2"/></g>`;
+    s += `<text x="100" y="58" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="7" letter-spacing="1.2" fill="rgba(71,85,105,.8)">${esc(G.label)}</text>`;
+    s += `<g id="needle"><line x1="100" y1="100" x2="100" y2="22" stroke="#0f52ba" stroke-width="2.2" stroke-linecap="round"/><line x1="100" y1="100" x2="100" y2="114" stroke="#0f52ba" stroke-width="2.4"/></g>`;
     s += `<circle cx="100" cy="100" r="6" fill="${PAPER_HEX}" stroke="${INK_HEX}" stroke-width="1.3"/>`;
     $('gauge').innerHTML = s;
     needle = $('gauge').querySelector('#needle');
@@ -258,13 +258,13 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     const top = 4, axisH = 16, rowH = (H - top - axisH) / rowCount();
     const xOf = (deg) => GUT + (W - GUT - 6) * deg / CYCLE;
     const b = bounds();
-    ctx.font = '500 10px Geist Mono';
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'middle';
     for (let i = 0; i < N; i++) {
       const y = top + i * rowH;
       const focus = i === state.focus;
       const off = mech.instances.offset?.[i] ?? 0;
-      ctx.fillStyle = focus ? INK_HEX : 'rgba(22,27,38,.5)';
+      ctx.fillStyle = focus ? INK_HEX : 'rgba(15,23,42,.5)';
       ctx.fillText(N > 1 ? `${mech.instances.short.toUpperCase()} ${i + 1}` : mech.instances.short.toUpperCase(), 4, y + rowH / 2);
       for (let s = 0; s < P.length; s++) {
         const len = mod((b[(s + 1) % b.length] ?? CYCLE) - b[s], CYCLE) || CYCLE;
@@ -277,7 +277,7 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
           ctx.fillRect(x0 + 1, y + 3, Math.max(0, x1 - x0 - 2), rowH - 6);
           ctx.globalAlpha = 1;
           if (x1 - x0 > ctx.measureText(P[s].short).width + 14) {
-            ctx.fillStyle = focus ? '#ffffff' : 'rgba(22,27,38,.6)';
+            ctx.fillStyle = focus ? '#ffffff' : 'rgba(15,23,42,.6)';
             ctx.fillText(P[s].short, x0 + 7, y + rowH / 2 + 0.5);
           }
         });
@@ -292,8 +292,8 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
         ctx.stroke();
       }
     }
-    ctx.strokeStyle = 'rgba(22,27,38,.4)'; ctx.lineWidth = 1;
-    ctx.fillStyle = 'rgba(22,27,38,.5)';
+    ctx.strokeStyle = 'rgba(15,23,42,.35)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(71,85,105,.75)';
     ctx.textAlign = 'center';
     const step = CYCLE / 8;
     for (let d = 0; d <= CYCLE + 1e-6; d += step) {
@@ -348,12 +348,12 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     plotMax += (Math.max(PL.yMin ?? 1, peak * 1.15) - plotMax) * 0.08;
     const X = (v) => padL + (W - padL - padR) * clamp01(v);
     const Y = (p) => H - padB - (H - padB - padT) * (p / plotMax);
-    ctx.strokeStyle = 'rgba(22,27,38,.14)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(15,23,42,.12)'; ctx.lineWidth = 1;
     for (let k = 0; k <= 4; k++) { const y = padT + (H - padB - padT) * k / 4; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(22,27,38,.6)';
+    ctx.strokeStyle = 'rgba(15,23,42,.45)';
     ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
-    ctx.fillStyle = 'rgba(22,27,38,.55)';
-    ctx.font = '500 19px Geist Mono';
+    ctx.fillStyle = 'rgba(71,85,105,.8)';
+    ctx.font = '500 19px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.fillText(plotMax >= 10 ? `${Math.round(plotMax)}` : plotMax.toFixed(1), padL - 8, padT + 6);
     ctx.fillText('0', padL - 8, H - padB + 2);
@@ -395,7 +395,7 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     calloutLayer.appendChild(c.el);
     c.line = document.createElementNS(SVGNS, 'polyline');
     c.line.setAttribute('fill', 'none');
-    c.line.setAttribute('stroke', 'rgba(22,27,38,.62)');
+    c.line.setAttribute('stroke', 'rgba(15,23,42,.45)');
     c.line.setAttribute('stroke-width', '1');
     leaderSvg.appendChild(c.line);
     c.dot = document.createElementNS(SVGNS, 'circle');
@@ -433,7 +433,7 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     const wL = Math.max(0, ...sides.L.map((c) => c.el.offsetWidth));
     const wR = Math.max(0, ...sides.R.map((c) => c.el.offsetWidth));
     const fL = compact ? 4 : free.x, fR = compact ? W - 4 : free.x + free.w;
-    const reach = figure ? 70 : 36;
+    const reach = figure ? 68 : 54;
     const colL = Math.max(fL + wL + 4, minX - (compact ? 4 : reach));
     const colR = Math.min(fR - wR - 4, maxX + (compact ? 4 : reach));
     const yTop = free.y + 8, yBot = free.y + free.h - 8;
@@ -523,10 +523,9 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
       fx = card.left - r.left + 12; fw = card.width - 24;
       fy = (head ? head.bottom : card.top) - r.top + 8;
       fh = (foot ? foot.top : card.bottom) - r.top - 8 - fy;
-    } else if (innerWidth > 960) {
-      const left = rect('.phase-panel'), right = rect('.instr-panel'), head = rect('.topbar'), foot = rect('.chart-panel');
-      fx = left.right + 10; fw = right.left - 10 - fx;
-      fy = head.bottom + 4; fh = foot.top - 8 - fy;
+    } else {
+      fx = 12; fw = vw - 24;
+      fy = 8; fh = vh - 16;
     }
     Object.assign(free, { x: fx, y: fy, w: fw, h: fh });
     const offX = (fx + fw / 2) - vw / 2, offY = (fy + fh / 2) - vh / 2;
@@ -626,7 +625,7 @@ function buildDom(mech, figure) {
             <div><b id="statusSpeed">Shown at ${speedLabel(mech.speed ?? mech.speeds[0])} speed</b> &middot; <span id="statusPlay">running</span></div>
             <div class="chip"><span>${esc(N > 1 ? `${mech.instances.short} ` : '')}</span>${N > 1 ? '<span id="chipInst">1</span> &middot; ' : ''}<b id="chipPhase">${esc(P[0].name)}</b></div>
           </div>
-          <div class="fig-title"><h1>${m.title}</h1><div class="toggles" role="group" aria-label="Layers">${layerBtns}</div></div>
+          <div class="fig-title"><h1 class="fig-heading">${esc(m.shortTitle || m.pageTitle)}</h1><div class="toggles" role="group" aria-label="Layers">${layerBtns}</div></div>
         </header>
         <footer class="fig-foot">
           ${transport}
@@ -640,60 +639,60 @@ function buildDom(mech, figure) {
     return;
   }
 
-  const zones = (n, l) => Array.from({ length: n }, (_, i) => `<span>${l ? String.fromCharCode(65 + i) : i + 1}</span>`).join('');
   document.body.insertAdjacentHTML('afterbegin', `
-    <div class="sheet" aria-hidden="true">
-      <div class="zones zones-top">${zones(8)}</div><div class="zones zones-bottom">${zones(8)}</div>
-      <div class="zones zones-left">${zones(5, 1)}</div><div class="zones zones-right">${zones(5, 1)}</div>
-    </div>
-    ${stage}
     <main class="layout">
-      <header class="topbar">
-        <div class="fig-tag"><b>${esc(m.fig)}</b><span>${esc(m.caption)}</span></div>
-        <div class="toggles" role="group" aria-label="Layers"><span class="lbl">Show</span>${layerBtns}</div>
+      <header class="topbar card-block">
+        <div class="title-group">
+          <span class="badge-chip">3D WGMD</span>
+          <h1 class="page-title">${esc(m.shortTitle || m.pageTitle)}</h1>
+        </div>
+        <div class="toggles" role="group" aria-label="Layers">${layerBtns}</div>
       </header>
-      <section class="masthead"><h1>${m.title}</h1><p class="lede">${esc(m.lede)}</p></section>
-      <section class="block phase-panel" aria-live="polite">
-        <div class="block-head"><span class="ph-n">A</span><span>${esc(mech.instances.label)}</span>${focusSeg}</div>
-        <div class="phase-now">
-          <div class="phase-num" id="phaseNum">01</div>
-          <div><div class="phase-name" id="phaseName">${esc(P[0].name)}</div><div class="phase-nick" id="phaseNick"></div></div>
-        </div>
-        <p class="phase-text" id="phaseText"></p>
-        <ol class="phase-list" id="phaseList" style="grid-template-columns: repeat(${P.length}, 1fr)">
-          ${P.map((p, k) => `<li data-s="${k}" title="${esc(p.name)}"><i style="background:${p.color}"></i>${esc(p.list || p.nick)}</li>`).join('')}
-        </ol>
-        <dl class="readout" id="readout"></dl>
+      <section class="card-block stage-card">
+        ${stage}
+        <span class="stage-hint">Drag to orbit &middot; Scroll to zoom</span>
       </section>
-      <section class="block instr-panel">
-        <div class="block-head"><span class="ph-n">B</span><span>Instruments</span></div>
-        ${mech.gauge ? `<div class="gauge-wrap"><svg class="gauge" id="gauge" viewBox="0 0 200 150"></svg><div class="gauge-read"><b id="gaugeVal"></b><span>${esc(mech.gauge.unit)}</span></div></div>` : ''}
-        <div class="ctrl">
-          <div class="ctrl-row"><label for="drive">${esc(D.inputLabel)}</label><span id="driveVal"></span></div>
-          <input type="range" id="drive" min="0" max="100">
-          ${D.inputHint ? `<p class="hint">${esc(D.inputHint)}</p>` : ''}
-        </div>
-        <div class="ctrl">
-          <div class="ctrl-row"><label>Slow motion</label><span id="slowVal">${speedLabel(mech.speed ?? mech.speeds[0])} speed</span></div>
-          <div class="seg seg-wide" id="slowSeg">${speeds}</div>
-        </div>
-        ${mech.plot ? `<div class="plot-box"><div class="plot-head"><span>${esc(mech.plot.label)}</span>${N > 1 ? `<span class="plot-sub">${esc(mech.instances.short.toLowerCase())} <b id="plotInst">1</b></span>` : ''}</div><canvas id="plot" width="560" height="300"></canvas></div>` : ''}
-        ${actions ? transport.replace('</div>', `<span class="acts">${actions}</span></div>`) : transport}
-        <div class="title-block" aria-label="Drawing information">
-          <div class="tb-main"><span>Title</span><b>${esc(m.titleBlock.title)}</b></div>
-          <div class="tb-grid">
-            <div><span>Dwg no.</span><b>${esc(m.titleBlock.dwg)}</b></div>
-            <div><span>Scale</span><b>${esc(m.titleBlock.scale || 'NTS')}</b></div>
-            <div><span>Sheet</span><b>1 / 1</b></div>
-          </div>
-        </div>
-      </section>
-      <section class="block chart-panel" style="--rows:${N}">
-        <div class="block-head"><span class="ph-n">C</span><span>${esc(mech.chart?.label || 'Cycle chart')}</span>
+      <section class="card-block chart-panel" style="--rows:${N}">
+        <div class="block-head"><span class="ph-n">C</span><span>${esc(mech.chart?.label || 'Transport cycle')}</span>
           <ul class="key" aria-label="Key">${P.map((p) => `<li><i style="background:${p.color}"></i>${esc(p.key || p.name)}</li>`).join('')}</ul>
         </div>
         <canvas id="chart"></canvas>
         ${mech.chart?.note ? `<p class="chart-note">${esc(mech.chart.note)}</p>` : ''}
       </section>
+      <div class="panels-grid">
+        <section class="card-block phase-panel" aria-live="polite">
+          <div class="block-head"><span class="ph-n">A</span><span>${esc(mech.instances.label)} Phase &amp; State</span>${focusSeg}</div>
+          <div class="phase-now">
+            <div class="phase-num" id="phaseNum">01</div>
+            <div><div class="phase-name" id="phaseName">${esc(P[0].name)}</div><div class="phase-nick" id="phaseNick"></div></div>
+          </div>
+          <p class="phase-text" id="phaseText"></p>
+          <ol class="phase-list" id="phaseList" style="grid-template-columns: repeat(${P.length}, 1fr)">
+            ${P.map((p, k) => `<li data-s="${k}" title="${esc(p.name)}"><i style="background:${p.color}"></i>${esc(p.list || p.nick)}</li>`).join('')}
+          </ol>
+          <dl class="readout" id="readout"></dl>
+        </section>
+        <section class="card-block instr-panel">
+          <div class="block-head"><span class="ph-n">B</span><span>Instruments &amp; Controls</span></div>
+          <div class="instr-grid">
+            <div class="instr-col">
+              ${mech.gauge ? `<div class="gauge-wrap"><svg class="gauge" id="gauge" viewBox="0 0 200 150"></svg><div class="gauge-read"><b id="gaugeVal"></b><span>${esc(mech.gauge.unit)}</span></div></div>` : ''}
+              <div class="ctrl">
+                <div class="ctrl-row"><label for="drive">${esc(D.inputLabel)}</label><span id="driveVal"></span></div>
+                <input type="range" id="drive" min="0" max="100">
+                ${D.inputHint ? `<p class="hint">${esc(D.inputHint)}</p>` : ''}
+              </div>
+              <div class="ctrl">
+                <div class="ctrl-row"><label>Slow motion</label><span id="slowVal">${speedLabel(mech.speed ?? mech.speeds[0])} speed</span></div>
+                <div class="seg seg-wide" id="slowSeg">${speeds}</div>
+              </div>
+            </div>
+            <div class="instr-col">
+              ${mech.plot ? `<div class="plot-box"><div class="plot-head"><span>${esc(mech.plot.label)}</span>${N > 1 ? `<span class="plot-sub">${esc(mech.instances.short.toLowerCase())} <b id="plotInst">1</b></span>` : ''}</div><canvas id="plot" width="560" height="300"></canvas></div>` : ''}
+              ${actions ? transport.replace('</div>', `<span class="acts">${actions}</span></div>`) : transport}
+            </div>
+          </div>
+        </section>
+      </div>
     </main>`);
 }

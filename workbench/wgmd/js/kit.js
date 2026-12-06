@@ -13,10 +13,10 @@ export const mod = (a, n) => ((a % n) + n) % n;
 export const clamp01 = (x) => Math.min(1, Math.max(0, x));
 export const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-export const INK_HEX = '#161b26';
-export const PAPER_HEX = '#f8f9fb';
-/** The four phase hues. Re-map their meaning per mechanism, keep the hues. */
-export const HUES = { blue: '#2f7de1', ochre: '#d98e04', red: '#e5482f', grey: '#7b8494' };
+export const INK_HEX = '#0f172a';
+export const PAPER_HEX = '#ffffff';
+/** The four phase hues aligned with Membrane & Interface Workbench. */
+export const HUES = { blue: '#0f52ba', ochre: '#d97706', red: '#dc2626', grey: '#0d9488' };
 
 export function makeKit(canvas) {
   const INK = new THREE.Color(INK_HEX);
