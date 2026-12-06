@@ -21,7 +21,7 @@ Offline-first scientific web suite and reproducible Python analysis skills imple
 2. **02 LEP (`liquid-entry-pressure`)** — Accepts replicate first-droplet pressure readings (and optional pressure-vs-flux CSV logs) to compute Mean ± SD LEP, CV%, wetting safety factor, IAPWS water thermal derating (`20–90 °C`), and **reverse-estimates the conservative pore-size search window** (`d_max,est = -0.04 · B · γL · cosθ / LEP`) to guide Stage 3 CFP run planning.
 3. **03 Porometry / CFP (`capillary-flow-porometry`)** — Implements the Washburn equation (`D = 4γ cosθ / P`), LOWESS smoothing, 2nd-derivative Bubble Point (`d_max`), Mean Flow Pore (`MFP`), 98% Minimum Pore, Hagen–Poiseuille number distribution, Darcy permeability, **multi-sample overlay (up to 5 curves)**, curve quality diagnostics, and publication-ready **SVG + 300 DPI PNG** export.
 4. **04 Correlation (`membrane-tri-correlation`)** — Unifies all three measurements (`WCA × LEP × CFP`) in a dedicated cohort workspace with automatic `localStorage` persistence, Franken parity fitting (`LEP = -4BγLcosθ / d_max`), iso-LEP wetting safety contours, 6×6 Pearson correlation heatmap, permeability–LEP trade-off plot, and CSV/paper-discussion export.
-5. **05 Lab Tools** — Interactive pre-run Setup Advisor, three live physics simulators (Wenzel/Cassie & sliding tilt, LEP breakthrough, CFP sweep), searchable method troubleshooting guide, and a 7-question operator check. Instrument-specific lab hardware reminders are tucked inside collapsible **Instrument Notes** accordions so the core methodology stays brand-neutral.
+5. **05 Lab Tools & 3D WGMD** — Interactive pre-run Setup Advisor, three live physics simulators (Wenzel/Cassie & sliding tilt, LEP breakthrough, CFP sweep), an interactive **3D Water Gap Membrane Distillation (WGMD)** Inkworks cutaway (`workbench/wgmd/`), searchable method troubleshooting guide, and a 7-question operator check. Instrument-specific lab hardware reminders are tucked inside collapsible **Instrument Notes** accordions so the core methodology stays brand-neutral.
 
 ---
 
@@ -42,6 +42,7 @@ Offline-first scientific web suite and reproducible Python analysis skills imple
 ### Web Workbench (Offline or Live)
 
 - **Live:** https://muhammadasipi.github.io/membrane-workbench/
+- **3D WGMD Cutaway (Sheet / Figure):** `./workbench/wgmd/?layout=sheet` · `./workbench/wgmd/?layout=figure`
 - **Local:** Double-click `workbench/index.html` directly in any modern browser (uses classic `<script defer>` scripts — no build step or local server required), or serve with:
 
 ```bash

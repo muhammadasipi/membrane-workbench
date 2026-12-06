@@ -50,6 +50,12 @@
       else p.setAttribute("hidden", "until-found");
     });
     targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (targetTab.dataset.panel === "panel-tools") {
+      const wgmdFrame = $("#wgmd-iframe");
+      if (wgmdFrame && !wgmdFrame.getAttribute("src") && wgmdFrame.dataset.src) {
+        wgmdFrame.setAttribute("src", wgmdFrame.dataset.src);
+      }
+    }
     if (shouldFocus) targetTab.focus();
   }
   tabs.forEach((tab, idx) => {
@@ -1099,6 +1105,22 @@
   });
 
   // ---- 7. Initial Boot ----
+  const wgmdFrame = $("#wgmd-iframe");
+  const wgmdFigBtn = $("#wgmd-mode-fig");
+  const wgmdSheetBtn = $("#wgmd-mode-sheet");
+  function setWgmdLayout(mode) {
+    if (!wgmdFrame) return;
+    const isSheet = mode === "sheet";
+    wgmdFrame.classList.toggle("sheet-mode", isSheet);
+    wgmdFigBtn?.classList.toggle("btn-primary", !isSheet);
+    wgmdFigBtn?.classList.toggle("btn-ghost", isSheet);
+    wgmdSheetBtn?.classList.toggle("btn-primary", isSheet);
+    wgmdSheetBtn?.classList.toggle("btn-ghost", !isSheet);
+    wgmdFrame.setAttribute("src", `./wgmd/?layout=${isSheet ? "sheet" : "figure"}`);
+  }
+  wgmdFigBtn?.addEventListener("click", () => setWgmdLayout("figure"));
+  wgmdSheetBtn?.addEventListener("click", () => setWgmdLayout("sheet"));
+
   loadPersisted();
   loadSfePreset();
   updateMicroCalcs();

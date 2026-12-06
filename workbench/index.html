@@ -31,6 +31,7 @@
       </div>
       <div class="header-actions">
         <a href="https://muhammadasipi.github.io/" class="btn btn-ghost btn-sm">&larr; Portfolio</a>
+        <a href="./wgmd/?layout=sheet" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">3D WGMD &nearr;</a>
         <a href="https://github.com/muhammadasipi/membrane-workbench" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">GitHub &nearr;</a>
         <button type="button" id="theme-toggle" class="btn btn-ghost btn-sm" aria-label="Toggle color theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
@@ -696,6 +697,22 @@
           <div id="sim-lep-svg" class="svg-host"></div>
           <div class="calc-result-row" id="sim-lep-readout"></div>
           <p class="hint" id="sim-lep-caption"></p>
+        </article>
+
+        <!-- Simulator 4: 3D Water Gap Membrane Distillation (Inkworks) -->
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>4. Water Gap Membrane Distillation (WGMD) &mdash; 3D Inkworks Cutaway</h2>
+              <p class="hint">Interactive Three.js drafting sheet &amp; figure card synced to Feed temperature (45&ndash;85 &deg;C).</p>
+            </div>
+            <div class="btn-row-tight">
+              <button type="button" id="wgmd-mode-fig" class="btn btn-sm btn-primary">Figure Card</button>
+              <button type="button" id="wgmd-mode-sheet" class="btn btn-sm btn-ghost">Drafting Sheet</button>
+              <a href="./wgmd/?layout=sheet" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-secondary">Open Full Screen &nearr;</a>
+            </div>
+          </div>
+          <iframe id="wgmd-iframe" data-src="./wgmd/?layout=figure" class="wgmd-frame" title="Interactive 3D Water Gap Membrane Distillation cutaway"></iframe>
         </article>
 
         <div class="charts-grid">

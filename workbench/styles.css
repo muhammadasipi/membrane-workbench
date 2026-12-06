@@ -233,4 +233,9 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .quiz-opt.wrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 15%, var(--surface)); }
 .quiz-exp { margin-block-start: 0.38rem; font-size: 0.77rem; color: var(--muted); }
 
+/* 3D Inkworks WGMD Embed */
+.wgmd-frame { inline-size: 100%; block-size: 620px; border: 1px solid var(--border); border-radius: 10px; background: #e7ebf1; display: block; margin-block-start: 0.45rem; }
+.wgmd-frame.sheet-mode { block-size: 760px; }
+@media (max-width: 720px) { .wgmd-frame { block-size: 520px; } .wgmd-frame.sheet-mode { block-size: 660px; } }
+
 .app-footer { text-align: center; padding: 1.2rem; font-size: 0.78rem; color: var(--muted); border-block-start: 1px solid var(--border); margin-block-start: 1rem; }
