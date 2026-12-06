@@ -140,13 +140,31 @@
 
     // ---- 3. Simulator 2: Liquid Entry Pressure (LEP) Breakthrough ----
     let lepSimTimer = null;
-    const LEP_SCENARIOS = {
-      ptfe_20: { dmax: 0.40, theta: 136, gamma: 72.8, B: 0.55 },
-      ptfe_80: { dmax: 0.40, theta: 136, gamma: 62.7, B: 0.55 },
-      surfactant: { dmax: 0.40, theta: 104, gamma: 42.0, B: 0.55 },
-      pinhole: { dmax: 0.40, theta: 136, gamma: 72.8, B: 0.55 },
-      hydrophilic: { dmax: 0.40, theta: 75, gamma: 72.8, B: 0.55 },
+    const LEP_MEMBRANES = {
+      ptfe_040:    { label: "PTFE 0.40 µm",            dmax: 0.40, thetaBase: 136, B: 0.55, pinhole: false },
+      pvdf_022:    { label: "PVDF 0.22 µm",            dmax: 0.22, thetaBase: 124, B: 0.55, pinhole: false },
+      pvdf_045:    { label: "PVDF 0.45 µm",            dmax: 0.45, thetaBase: 122, B: 0.55, pinhole: false },
+      pvdf_080:    { label: "PVDF 0.80 µm",            dmax: 0.80, thetaBase: 121, B: 0.55, pinhole: false },
+      pvdf_100:    { label: "PVDF 1.0 µm",             dmax: 1.00, thetaBase: 120, B: 0.55, pinhole: false },
+      pvdf_200:    { label: "PVDF 2.0 µm",             dmax: 2.00, thetaBase: 125, B: 0.50, pinhole: false },
+      pvdf_300:    { label: "PVDF 3.0 µm",             dmax: 3.00, thetaBase: 125, B: 0.50, pinhole: false },
+      pinhole:     { label: "PVDF 0.45 µm + Pinhole",  dmax: 0.45, thetaBase: 122, B: 0.55, pinhole: true },
+      hydrophilic: { label: "Hydrophilic 0.45 µm",     dmax: 0.45, thetaBase: 75,  B: 0.55, pinhole: false },
     };
+    const LEP_FEEDS = {
+      water_20:   { label: "Water 20 °C",        gamma: 72.8, thetaDelta: 0 },
+      water_60:   { label: "Water 60 °C",        gamma: 66.2, thetaDelta: -2 },
+      water_80:   { label: "Water 80 °C",        gamma: 62.7, thetaDelta: -4 },
+      brine_high: { label: "3.5M NaCl Brine",    gamma: 78.0, thetaDelta: 2 },
+      surfactant: { label: "Surfactant Feed",    gamma: 42.0, thetaDelta: -28 },
+      ethanol_20: { label: "20% Ethanol–Water",  gamma: 38.0, thetaDelta: -34 },
+    };
+
+    function fmtFlux(v) {
+      if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+      if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
+      return v.toFixed(0);
+    }
 
     function renderLepSim() {
       const P = Number($("#lep-sim-p").value) || 0;
@@ -154,9 +172,9 @@
       const theta = Number($("#lep-sim-theta").value) || 136;
       const gamma = Number($("#lep-sim-gamma").value) || 72.8;
       const B = Number($("#lep-sim-b").value) || 0.55;
-      const isPinhole = $("#lep-sim-scenario").value === "pinhole";
+      const isPinhole = Boolean(LEP_MEMBRANES[$("#lep-sim-membrane").value]?.pinhole);
       const pores = [1.0, 0.88, 0.78, 0.70, 0.62, 0.54, 0.46].map((r, i) => ({
-        d: isPinhole && i === 0 ? Math.max(1.4, dmax * 3.8) : dmax * r,
+        d: isPinhole && i === 0 ? Math.max(1.8, dmax * 4.0) : dmax * r,
         isDefect: isPinhole && i === 0,
       }));
 
@@ -184,8 +202,9 @@
       const w = 940, h = 268, memX = 30, memY = 98, memW = 405, memH = 76, waterTop = 44;
       const poreEls = pores.map((p, i) => {
         const cx = 66 + i * 55;
-        const pw = Math.max(9, Math.min(34, p.d * 34));
+        const pw = Math.max(7, Math.min(38, 22 + 12 * Math.log10(Math.max(0.08, p.d))));
         const lp = poreLeps[i];
+        const lpTxt = lp < 1 ? lp.toFixed(2) : lp.toFixed(1);
         const ratio = isHydrophilic ? 1 : Math.min(1, P / Math.max(lp, 0.01));
         if (wetFlags[i]) {
           const dropY1 = memY + memH + 14 + ((Math.round(P * 50) + i * 7) % 16);
@@ -195,7 +214,7 @@
             <path d="M ${cx} ${dropY1} C ${cx + 5} ${dropY1 + 7}, ${cx + 4} ${dropY1 + 12}, ${cx} ${dropY1 + 12} C ${cx - 4} ${dropY1 + 12}, ${cx - 5} ${dropY1 + 7}, ${cx} ${dropY1} Z" fill="#0284c7"/>
             <circle cx="${cx}" cy="${dropY2}" r="2.8" fill="#0284c7" fill-opacity="0.7"/>
             <text x="${cx}" y="${memY + memH + 62}" text-anchor="middle" font-size="9.5" font-weight="${p.isDefect ? "700" : "500"}" fill="${p.isDefect ? "#dc2626" : "currentColor"}">${p.d.toFixed(2)}µm</text>
-            <text x="${cx}" y="${memY + memH + 74}" text-anchor="middle" font-size="8.5" fill="#dc2626">${lp.toFixed(1)}b</text>`;
+            <text x="${cx}" y="${memY + memH + 74}" text-anchor="middle" font-size="8.5" fill="#dc2626">${lpTxt}b</text>`;
         }
         const bulge = 3 + ratio * 22, xL = cx - pw / 2, xR = cx + pw / 2;
         return `<rect x="${xL.toFixed(1)}" y="${memY}" width="${pw.toFixed(1)}" height="${memH}" fill="#f8fafc" stroke="${p.isDefect ? "#dc2626" : "currentColor"}" stroke-opacity="0.25"/>
@@ -204,7 +223,7 @@
           ${P > 0.05 ? `<line x1="${cx}" y1="${(memY + bulge + 18).toFixed(1)}" x2="${cx}" y2="${(memY + bulge + 6).toFixed(1)}" stroke="#0d9488" stroke-width="1.5"/>
           <polygon points="${cx - 3},${(memY + bulge + 9).toFixed(1)} ${cx + 3},${(memY + bulge + 9).toFixed(1)} ${cx},${(memY + bulge + 3).toFixed(1)}" fill="#0d9488"/>` : ""}
           <text x="${cx}" y="${memY + memH + 62}" text-anchor="middle" font-size="9.5" font-weight="${p.isDefect ? "700" : "500"}" fill="${p.isDefect ? "#dc2626" : "currentColor"}">${p.d.toFixed(2)}µm</text>
-          <text x="${cx}" y="${memY + memH + 74}" text-anchor="middle" font-size="8.5" fill="currentColor" opacity="0.65">${lp.toFixed(1)}b</text>`;
+          <text x="${cx}" y="${memY + memH + 74}" text-anchor="middle" font-size="8.5" fill="currentColor" opacity="0.65">${lpTxt}b</text>`;
       }).join("");
 
       const gx0 = 515, gx1 = 912, gy0 = 36, gy1 = 216, pMaxPlot = 5.0;
@@ -219,7 +238,7 @@
       for (let i = 0; i <= 4; i++) {
         const fv = (maxFluxPlot * i) / 4;
         grid += `<line x1="${gx0}" y1="${yT(fv).toFixed(1)}" x2="${gx1}" y2="${yT(fv).toFixed(1)}" stroke="currentColor" stroke-opacity="0.10"/>`;
-        grid += `<text x="${gx0 - 6}" y="${(yT(fv) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="currentColor" opacity="0.65">${fv.toFixed(0)}</text>`;
+        grid += `<text x="${gx0 - 6}" y="${(yT(fv) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="currentColor" opacity="0.65">${fmtFlux(fv)}</text>`;
       }
       const fullPts = [], livePts = [];
       for (let k = 0; k <= 100; k++) {
@@ -254,7 +273,7 @@
       $("#sim-lep-readout").innerHTML = `
         <div class="mini-stat"><span>Effective LEP Threshold</span><strong>${effLep.toFixed(2)} bar (${(effLep * 14.5038).toFixed(0)} psi)</strong></div>
         <div class="mini-stat"><span>Wetted Pores</span><strong>${wetCount} / ${pores.length}</strong></div>
-        <div class="mini-stat"><span>Liquid Permeate Flux</span><strong>${curFlux.toFixed(1)} LMH</strong></div>
+        <div class="mini-stat"><span>Liquid Permeate Flux</span><strong>${curFlux >= 1000 ? fmtFlux(curFlux) : curFlux.toFixed(1)} LMH</strong></div>
         <div class="mini-stat"><span>Membrane Status</span><strong style="color:${wetCount > 0 ? "var(--danger)" : "var(--ok)"}">${stateLabel}</strong></div>`;
       $("#sim-lep-caption").textContent = isHydrophilic
         ? `Because θ = ${theta}° ≤ 90°, capillary forces pull water into the membrane spontaneously (LEP = 0 bar).`
@@ -263,15 +282,26 @@
         : `Breakthrough! Feed pressure (${P.toFixed(2)} bar) exceeded the largest pore's entry barrier (${effLep.toFixed(2)} bar), flooding ${wetCount}/${pores.length} pores.`;
     }
 
-    $("#lep-sim-scenario").addEventListener("change", (e) => {
-      const cfg = LEP_SCENARIOS[e.target.value];
-      if (!cfg) return;
-      $("#lep-sim-dmax").value = cfg.dmax;
-      $("#lep-sim-theta").value = cfg.theta;
-      $("#lep-sim-gamma").value = cfg.gamma;
-      $("#lep-sim-b").value = cfg.B;
+    function applyLepSelection({ updateMembrane, updateFeed }) {
+      const mem = LEP_MEMBRANES[$("#lep-sim-membrane").value] || LEP_MEMBRANES.ptfe_040;
+      const feed = LEP_FEEDS[$("#lep-sim-feed").value] || LEP_FEEDS.water_20;
+      const effTheta = mem.thetaBase <= 90
+        ? Math.min(89, Math.max(60, mem.thetaBase + Math.min(0, feed.thetaDelta)))
+        : Math.min(155, Math.max(60, mem.thetaBase + feed.thetaDelta));
+      if (updateMembrane) {
+        $("#lep-sim-dmax").value = mem.dmax;
+        $("#lep-sim-b").value = mem.B;
+        $("#lep-sim-theta").value = effTheta;
+      }
+      if (updateFeed) {
+        $("#lep-sim-gamma").value = feed.gamma;
+        $("#lep-sim-theta").value = effTheta;
+      }
       renderLepSim();
-    });
+    }
+
+    $("#lep-sim-membrane").addEventListener("change", () => applyLepSelection({ updateMembrane: true, updateFeed: false }));
+    $("#lep-sim-feed").addEventListener("change", () => applyLepSelection({ updateMembrane: false, updateFeed: true }));
     ["#lep-sim-p", "#lep-sim-dmax", "#lep-sim-theta", "#lep-sim-gamma", "#lep-sim-b"].forEach((id) => $(id).addEventListener("input", renderLepSim));
     $("#lep-sim-play").addEventListener("click", () => {
       if (lepSimTimer) { clearInterval(lepSimTimer); lepSimTimer = null; $("#lep-sim-play").textContent = "▶ Ramp ΔP"; return; }

@@ -678,13 +678,20 @@
               <button type="button" id="lep-sim-reset" class="btn btn-sm btn-ghost">Reset</button>
             </div>
           </div>
-          <div class="grid-3">
-            <div class="field-group"><label for="lep-sim-p">Hydrostatic Pressure &Delta;P: <strong id="lep-sim-p-val">0.00 bar</strong></label><input type="range" id="lep-sim-p" min="0" max="5.0" step="0.02" value="0.00"></div>
-            <div class="field-group"><label for="lep-sim-scenario">Membrane &amp; Feed Scenario</label><select id="lep-sim-scenario"><option value="ptfe_20">Hydrophobic PTFE · Water 20 &deg;C (~2.9 bar)</option><option value="ptfe_80">Hot Feed · Water 80 &deg;C (Thermal Derating)</option><option value="surfactant">Surfactant / Ethanol Feed (Collapse)</option><option value="pinhole">Pinhole Defect (1.6 &mu;m Flaw)</option><option value="hydrophilic">Hydrophilic Membrane (&theta;=75&deg;)</option></select></div>
-            <div class="field-group"><label for="lep-sim-b">Franken Factor B: <strong id="lep-sim-b-val">0.55</strong></label><input type="range" id="lep-sim-b" min="0.30" max="1.00" step="0.05" value="0.55"></div>
-            <div class="field-group"><label for="lep-sim-dmax">Max Pore d<sub>max</sub>: <strong id="lep-sim-dmax-val">0.40 &mu;m</strong></label><input type="range" id="lep-sim-dmax" min="0.15" max="1.50" step="0.01" value="0.40"></div>
-            <div class="field-group"><label for="lep-sim-theta">WCA &theta;: <strong id="lep-sim-theta-val">136&deg;</strong></label><input type="range" id="lep-sim-theta" min="70" max="155" step="1" value="136"></div>
-            <div class="field-group"><label for="lep-sim-gamma">Feed &gamma;<sub>L</sub>: <strong id="lep-sim-gamma-val">72.8 mN/m</strong></label><input type="range" id="lep-sim-gamma" min="25" max="75" step="0.5" value="72.8"></div>
+          <div class="sim-controls-stack">
+            <div class="grid-2">
+              <div class="field-group"><label for="lep-sim-membrane">Membrane Scenario</label><select id="lep-sim-membrane"><option value="ptfe_040">PTFE &mdash; 0.40 &mu;m (Hydrophobic Reference, &theta;=136&deg;)</option><option value="pvdf_022">PVDF &mdash; 0.22 &mu;m (Sub-micron NIPS, &theta;=124&deg;)</option><option value="pvdf_045">PVDF &mdash; 0.45 &mu;m (Sub-micron MD Standard, &theta;=122&deg;)</option><option value="pvdf_080">PVDF &mdash; 0.80 &mu;m (Sub-micron Large, &theta;=121&deg;)</option><option value="pvdf_100">PVDF &mdash; 1.0 &mu;m (Microporous, &theta;=120&deg;)</option><option value="pvdf_200">PVDF &mdash; 2.0 &mu;m (Macroporous / Electrospun, &theta;=125&deg;)</option><option value="pvdf_300">PVDF &mdash; 3.0 &mu;m (Coarse Macroporous, &theta;=125&deg;)</option><option value="pinhole">Pinhole Defect (PVDF 0.45 &mu;m + 1.8 &mu;m Flaw)</option><option value="hydrophilic">Hydrophilic Membrane (0.45 &mu;m, &theta;=75&deg;)</option></select></div>
+              <div class="field-group"><label for="lep-sim-feed">Feed Scenario</label><select id="lep-sim-feed"><option value="water_20">Pure Water &middot; 20 &deg;C (72.8 mN/m)</option><option value="water_60">Warm Water &middot; 60 &deg;C (66.2 mN/m)</option><option value="water_80">Hot Feed &middot; Water 80 &deg;C (62.7 mN/m)</option><option value="brine_high">High-Salinity Brine &middot; 3.5M NaCl (78.0 mN/m)</option><option value="surfactant">Surfactant-Contaminated Feed (42.0 mN/m)</option><option value="ethanol_20">20 wt% Ethanol&ndash;Water Feed (38.0 mN/m)</option></select></div>
+            </div>
+            <div class="grid-3">
+              <div class="field-group"><label for="lep-sim-p">Hydrostatic Pressure &Delta;P: <strong id="lep-sim-p-val">0.00 bar</strong></label><input type="range" id="lep-sim-p" min="0" max="5.0" step="0.02" value="0.00"></div>
+              <div class="field-group"><label for="lep-sim-dmax">Max Pore d<sub>max</sub>: <strong id="lep-sim-dmax-val">0.40 &mu;m</strong></label><input type="range" id="lep-sim-dmax" min="0.10" max="3.50" step="0.01" value="0.40"></div>
+              <div class="field-group"><label for="lep-sim-b">Franken Factor B: <strong id="lep-sim-b-val">0.55</strong></label><input type="range" id="lep-sim-b" min="0.30" max="1.00" step="0.05" value="0.55"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field-group"><label for="lep-sim-theta">WCA &theta;: <strong id="lep-sim-theta-val">136&deg;</strong></label><input type="range" id="lep-sim-theta" min="60" max="155" step="1" value="136"></div>
+              <div class="field-group"><label for="lep-sim-gamma">Feed &gamma;<sub>L</sub>: <strong id="lep-sim-gamma-val">72.8 mN/m</strong></label><input type="range" id="lep-sim-gamma" min="25" max="80" step="0.5" value="72.8"></div>
+            </div>
           </div>
           <div id="sim-lep-svg" class="svg-host"></div>
           <div class="calc-result-row" id="sim-lep-readout"></div>
