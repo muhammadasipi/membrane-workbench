@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Membrane &amp; Interface Characterization Workbench — WCA &rarr; LEP &rarr; CFP</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./js/math.js"></script>
+  <script defer src="./js/charts.js"></script>
+  <script defer src="./js/simulators.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect x="2" y="18" width="28" height="10" rx="2" stroke="currentColor" stroke-width="2"/>
+            <line x1="9" y1="18" x2="9" y2="28" stroke="currentColor" stroke-width="2"/>
+            <line x1="16" y1="18" x2="16" y2="28" stroke="currentColor" stroke-width="2.6"/>
+            <line x1="23" y1="18" x2="23" y2="28" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M16 4 C16 4 23 11.5 23 14.5 C23 16.5 20 18 16 18 C12 18 9 16.5 9 14.5 C9 11.5 16 4 16 4 Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Membrane &amp; Interface Workbench</h1>
+          <p class="subtitle">WCA &amp; SFE &rarr; Liquid Entry Pressure (LEP) &rarr; Capillary Flow Porometry (CFP) &rarr; Correlation</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a href="https://muhammadasipi.github.io/" class="btn btn-ghost btn-sm">&larr; Portfolio</a>
+        <a href="https://github.com/muhammadasipi/membrane-workbench" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">GitHub &nearr;</a>
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-sm" aria-label="Toggle color theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+          <span id="theme-label">Auto Theme</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="tabs-bar">
+      <div class="tablist" role="tablist" aria-label="Characterization workflow stages">
+        <button type="button" role="tab" id="tab-wca" aria-selected="true" tabindex="0" data-panel="panel-wca">
+          <span class="tab-num">01</span> WCA &amp; SFE
+        </button>
+        <button type="button" role="tab" id="tab-lep" aria-selected="false" tabindex="-1" data-panel="panel-lep">
+          <span class="tab-num">02</span> LEP
+        </button>
+        <button type="button" role="tab" id="tab-porometer" aria-selected="false" tabindex="-1" data-panel="panel-porometer">
+          <span class="tab-num">03</span> Porometry (CFP)
+        </button>
+        <button type="button" role="tab" id="tab-corr" aria-selected="false" tabindex="-1" data-panel="panel-corr">
+          <span class="tab-num">04</span> Correlation
+        </button>
+        <button type="button" role="tab" id="tab-tools" aria-selected="false" tabindex="-1" data-panel="panel-tools">
+          <span class="tab-num">05</span> Lab Tools
+        </button>
+      </div>
+    </div>
+
+    <div class="active-sample-strip">
+      <div class="strip-inner">
+        <div class="strip-id">
+          <label for="active-sample-id">Active Sample ID</label>
+          <input type="text" id="active-sample-id" value="PVDF-NIPS-01">
+        </div>
+        <div class="strip-badges">
+          <span class="badge-pill" id="badge-wca">WCA: —</span>
+          <span class="badge-pill" id="badge-lep">LEP: —</span>
+          <span class="badge-pill" id="badge-cfp">CFP: —</span>
+        </div>
+        <button type="button" id="btn-save-active-to-corr" class="btn btn-sm btn-primary">Save Sample &rarr; Correlation</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ==================== TAB 01: WCA & SFE ==================== -->
+    <section id="panel-wca" role="tabpanel" aria-labelledby="tab-wca">
+      <div class="panel-body">
+        <div class="split-layout">
+          <aside class="sidebar-controls card">
+            <h2>Stage 1: Contact Angle &amp; SFE</h2>
+            <p class="hint">Non-destructive surface characterization first. Enter mean &theta; and &plusmn; SD replicates to propagate SFE uncertainty via Monte Carlo.</p>
+
+            <div class="field-group">
+              <label for="sfe-theory">Surface Free Energy Theory</label>
+              <select id="sfe-theory">
+                <option value="owrk">OWRK / Kaelble–Uy (2-comp: d, p)</option>
+                <option value="owens_wendt">Owens–Wendt (2-comp: d, h)</option>
+                <option value="wu">Wu Harmonic Mean (2-comp: d, p)</option>
+                <option value="kitazaki_hata">Kitazaki–Hata (3-comp: d, p, h)</option>
+                <option value="acid_base">Acid–Base / van Oss–Chaudhury–Good (LW, +, &minus;)</option>
+                <option value="zisman">Zisman Critical Surface Tension (&gamma;<sub>c</sub>)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="sfe-preset">Membrane Surface Preset</label>
+              <select id="sfe-preset">
+                <option value="pvdf_hydro">Hydrophobic PVDF Membrane (~122&deg;)</option>
+                <option value="ptfe">Stretched PTFE Membrane (~136&deg;)</option>
+                <option value="pp_sep">Polypropylene Separator (~108&deg;)</option>
+                <option value="plasma">Plasma-Treated Polymer (~42&deg;)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <div class="row-between">
+                <label>Probe Liquid &middot; &theta; (&deg;) &middot; &plusmn; SD (&deg;)</label>
+                <button type="button" id="btn-add-probe" class="btn btn-sm btn-ghost">+ Add</button>
+              </div>
+              <div id="probe-rows" class="probe-list"></div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-wca-export-svg" class="btn btn-secondary">Export SVG</button>
+              <button type="button" id="btn-wca-export-png" class="btn btn-secondary">PNG 300 DPI</button>
+            </div>
+            <button type="button" id="btn-send-wca-to-lep" class="btn btn-primary full-width">Send &theta; &plusmn; SD &amp; SFE &rarr; Stage 2 (LEP)</button>
+          </aside>
+
+          <div class="workspace-main">
+            <div class="kpi-grid" id="sfe-kpis"></div>
+            <div id="sfe-warnings" class="diag-stack" aria-live="polite"></div>
+
+            <div class="charts-grid">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>SFE Component Breakdown (&plusmn; SD)</h3>
+                  <span class="hint">Non-negative optimization (mJ/m²)</span>
+                </div>
+                <div id="sfe-bar-chart" class="svg-host"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3 id="sfe-plot-title">OWRK Linearization</h3>
+                  <span class="hint" id="sfe-plot-sub">Slope = &radic;&gamma;<sub>S</sub><sup>p</sup></span>
+                </div>
+                <div id="sfe-reg-chart" class="svg-host"></div>
+              </article>
+            </div>
+
+            <div class="charts-grid">
+              <article class="card">
+                <h3>Dynamic Sliding Adhesive Energy (ISO 19403-7)</h3>
+                <p class="hint">E = m&middot;g&middot;sin(&alpha;) / (2&pi;r) &amp; Contact Angle Hysteresis</p>
+                <div class="grid-3">
+                  <div class="field-group"><label for="sl-vol">Vol (&mu;L)</label><input type="number" id="sl-vol" value="20" step="1" min="1" max="100"></div>
+                  <div class="field-group"><label for="sl-rho">Density (g/cm³)</label><input type="number" id="sl-rho" value="0.998" step="0.01" min="0.5" max="4"></div>
+                  <div class="field-group"><label for="sl-alpha">Sliding &alpha; (&deg;)</label><input type="number" id="sl-alpha" value="28.5" step="0.5" min="0.5" max="90"></div>
+                  <div class="field-group"><label for="sl-r">Radius r (mm)</label><input type="number" id="sl-r" value="2.1" step="0.1" min="0.2" max="10"></div>
+                  <div class="field-group"><label for="sl-ta">Adv. &theta;<sub>a</sub> (&deg;)</label><input type="number" id="sl-ta" value="130.0" step="0.5" min="1" max="179"></div>
+                  <div class="field-group"><label for="sl-tr">Rec. &theta;<sub>r</sub> (&deg;)</label><input type="number" id="sl-tr" value="108.0" step="0.5" min="1" max="179"></div>
+                </div>
+                <div class="calc-result-row" id="sl-result"></div>
+              </article>
+
+              <article class="card">
+                <h3>Sessile Drop &theta;/2 Quick Calculator</h3>
+                <p class="hint">Spherical cap approximation &theta; = 2&middot;arctan(h/r)</p>
+                <div class="grid-2">
+                  <div class="field-group"><label for="sd-h">Droplet Height h (mm)</label><input type="number" id="sd-h" value="0.82" step="0.02" min="0.01" max="10"></div>
+                  <div class="field-group"><label for="sd-r">Base Radius r (mm)</label><input type="number" id="sd-r" value="1.15" step="0.02" min="0.05" max="10"></div>
+                </div>
+                <div class="calc-result-row" id="sd-result"></div>
+              </article>
+            </div>
+
+            <details class="card instrument-notes">
+              <summary>Instrument Notes — Optical Contact Angle &amp; Goniometer Practical Tips</summary>
+              <div class="notes-body">
+                <p><strong>Needles &amp; Syringes:</strong> Use 22G SUS/PTFE for water, 18G PTFE-coated for low-ST liquids (ethanol) or high-viscosity liquids (glycerol), 28G PTFE-coated for hydrophobic detachment (&theta; &gt; 95&deg;), and disposable PP syringes for oils or dilute acids/alkalis.</p>
+                <p><strong>Optical Goniometer Software (e.g., Kyowa DropMaster / FAMAS):</strong> Power ON hardware before launching software and exit software before powering OFF (prevents COM reset). Keep Windows display &ge; 16-bit color, standard font scale, and disable sleep mode. Certain SFE software packages enforce <code>det' &le; 0.05</code> cutoff for 3-component models and use Circle fit residuals (~0.3 px ideal) as fit quality checks.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 02: LEP ==================== -->
+    <section id="panel-lep" role="tabpanel" aria-labelledby="tab-lep" hidden="until-found">
+      <div class="panel-body">
+        <div class="split-layout">
+          <aside class="sidebar-controls card">
+            <h2>Stage 2: Liquid Entry Pressure</h2>
+            <p class="hint">Enter replicate first-droplet LEP measurements (or upload a pressure-vs-flux CSV) to compute safety margin and reverse-estimate the pore-size search window for Porometry.</p>
+
+            <button type="button" id="btn-lep-pull-wca" class="btn btn-secondary full-width">&#8635; Sync &theta; &plusmn; SD from Stage 1 (WCA)</button>
+
+            <div class="field-group">
+              <div class="row-between">
+                <label>First-Droplet Replicate Pressures</label>
+                <div class="btn-row-tight">
+                  <select id="lep-rep-unit" aria-label="LEP replicate unit" style="width:auto;padding:0.2rem 0.4rem;">
+                    <option value="bar">bar</option>
+                    <option value="psi">psi</option>
+                    <option value="kpa">kPa</option>
+                  </select>
+                  <button type="button" id="btn-lep-add-rep" class="btn btn-sm btn-ghost">+ Rep</button>
+                </div>
+              </div>
+              <div id="lep-rep-list" class="rep-grid"></div>
+            </div>
+
+            <div class="field-group">
+              <div class="row-between">
+                <label for="lep-bt-file">Optional Breakthrough CSV</label>
+                <button type="button" id="btn-lep-template" class="btn btn-sm btn-ghost">Template CSV</button>
+              </div>
+              <input type="file" id="lep-bt-file" accept=".csv,.txt">
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group"><label for="lep-theta-in">WCA &theta; (&deg;)</label><input type="number" id="lep-theta-in" value="122.0" step="0.5" min="1" max="175"></div>
+              <div class="field-group"><label for="lep-theta-sd">WCA &plusmn; SD (&deg;)</label><input type="number" id="lep-theta-sd" value="2.2" step="0.1" min="0" max="30"></div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="lep-feed">Test Feed Liquid</label>
+                <select id="lep-feed">
+                  <option value="water_t">Pure Water (IAPWS T-scaled)</option>
+                  <option value="74.4">3.5 wt% NaCl (74.4 mN/m)</option>
+                  <option value="55.0">5 wt% Ethanol (55.0 mN/m)</option>
+                  <option value="42.0">Surfactant Feed (42.0 mN/m)</option>
+                  <option value="custom">Custom &gamma;<sub>L</sub></option>
+                </select>
+              </div>
+              <div class="field-group"><label for="lep-gamma">Feed &gamma;<sub>L</sub> (mN/m)</label><input type="number" id="lep-gamma" value="72.74" step="0.1" min="10" max="90"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="lep-temp">Feed Temperature: <strong id="lep-temp-val">20 &deg;C</strong> (<span id="lep-temp-gamma">72.74 mN/m</span>)</label>
+              <input type="range" id="lep-temp" min="20" max="90" step="1" value="20">
+            </div>
+
+            <div class="field-group">
+              <label for="lep-b">Assumed Franken Factor B (for CFP estimate): <strong id="lep-b-val">0.55</strong></label>
+              <input type="range" id="lep-b" min="0.30" max="1.00" step="0.01" value="0.55">
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group"><label for="lep-op-dp">Operating &Delta;P (bar)</label><input type="number" id="lep-op-dp" value="1.0" step="0.1" min="0.05" max="15"></div>
+              <div class="field-group"><label for="lep-wet-sf">CFP Fluid Factor</label><input type="number" id="lep-wet-sf" value="0.64" step="0.01" min="0.1" max="3.0" title="0.64 for fluorinated fluid (γ=16 mN/m)"></div>
+            </div>
+
+            <button type="button" id="btn-send-lep-to-cfp" class="btn btn-primary full-width">Send Estimated Pore Window &rarr; Stage 3 (CFP)</button>
+          </aside>
+
+          <div class="workspace-main">
+            <div class="kpi-grid">
+              <div class="kpi-card kpi-accent">
+                <span class="kpi-label">Measured LEP (Mean &plusmn; SD)</span>
+                <strong class="kpi-value" id="kpi-lep-mean">—</strong>
+                <span class="kpi-sub" id="kpi-lep-cv">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Wetting Safety Factor</span>
+                <strong class="kpi-value" id="kpi-lep-sf">—</strong>
+                <span class="kpi-sub" id="kpi-lep-sf-sub">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Reverse Est. d<sub>max</sub> (Franken)</span>
+                <strong class="kpi-value" id="kpi-lep-dest">—</strong>
+                <span class="kpi-sub" id="kpi-lep-drange">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Recommended CFP Window</span>
+                <strong class="kpi-value" id="kpi-lep-win">—</strong>
+                <span class="kpi-sub" id="kpi-lep-inlet">—</span>
+              </div>
+            </div>
+
+            <div id="lep-diagnostics" class="diag-stack" aria-live="polite"></div>
+
+            <div class="charts-grid">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>1. Pure-Water Thermal Derating (20–90 &deg;C)</h3>
+                  <span class="hint">IAPWS surface tension scaling</span>
+                </div>
+                <div id="chart-lep-thermal" class="svg-host"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3 id="lep-right-title">2. Reverse Pore-Size Sensitivity vs. Franken Factor B</h3>
+                  <span class="hint">Guides Stage 3 CFP start pressure</span>
+                </div>
+                <div id="chart-lep-reverse" class="svg-host"></div>
+              </article>
+            </div>
+
+            <details class="card instrument-notes">
+              <summary>Instrument Notes — Dead-End LEP Cell &amp; Porometer Liquid-Kit Setup</summary>
+              <div class="notes-body">
+                <p><strong>Dead-End Hydrostatic Cell:</strong> Test &ge; 3 fresh defect-free coupons with degassed feed liquid; ramp pressure in 0.1–0.2 bar steps holding 30–60 s per step until the first continuous droplet or mass/conductivity rise appears.</p>
+                <p><strong>Using a Porometer Liquid Permeability Kit (e.g., 3G Liquid Accessory Kit, max 12.5 bar):</strong> Load DI water above the dry sample and step pressure with 30–60 s equilibration; breakthrough appears as a sharp break above zero displacement gas flow. Never open the pressurized vessel.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 03: POROMETRY (CFP) ==================== -->
+    <section id="panel-porometer" role="tabpanel" aria-labelledby="tab-porometer" hidden="until-found">
+      <div class="panel-body">
+        <div class="split-layout">
+          <aside class="sidebar-controls card">
+            <h2>Stage 3: Capillary Flow Porometry</h2>
+
+            <div class="field-group">
+              <label for="poro-preset">Reference &amp; Synthetic Datasets</label>
+              <select id="poro-preset">
+                <option value="ref1um">1.0 &mu;m Reference Membrane (Ideal S-Curve)</option>
+                <option value="pvdf_03">PVDF-NIPS-01 (~0.30 &mu;m MFP)</option>
+                <option value="liion">Li-ion Polyolefin Separator (~0.045 &mu;m)</option>
+                <option value="hollow">Hollow Fiber Wall (~0.24 &mu;m)</option>
+                <option value="bimodal">Bimodal Composite Filter (0.6 &amp; 2.8 &mu;m)</option>
+                <option value="narrow_err">Faulty Run Example: Range Too Narrow</option>
+              </select>
+              <div class="btn-row">
+                <button type="button" id="btn-cfp-replace-preset" class="btn btn-secondary">Load Single</button>
+                <button type="button" id="btn-cfp-add-preset" class="btn btn-ghost">+ Add to Overlay</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="row-between">
+                <label for="poro-file">Upload CSV/TXT (multi-file supported)</label>
+                <button type="button" id="btn-cfp-template" class="btn btn-sm btn-ghost">Template CSV</button>
+              </div>
+              <input type="file" id="poro-file" accept=".csv,.txt,.tsv,.dat" multiple>
+            </div>
+
+            <div class="field-group">
+              <label>Active Overlay Samples (max 5)</label>
+              <div id="cfp-overlay-list" class="overlay-list"></div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="poro-punit">Pressure Unit</label>
+                <select id="poro-punit">
+                  <option value="bar">bar</option>
+                  <option value="psi">psi</option>
+                  <option value="kpa">kPa</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="poro-fluid">Wetting Fluid</label>
+                <select id="poro-fluid">
+                  <option value="16.0">Fluorinated fluid (16.0 mN/m)</option>
+                  <option value="20.1">Silicone-based fluid (20.1 mN/m)</option>
+                  <option value="22.3">Ethanol (22.3 mN/m)</option>
+                  <option value="72.8">Water (72.8 mN/m)</option>
+                  <option value="custom">Custom / From WCA</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group"><label for="poro-gamma">&gamma; (mN/m)</label><input type="number" id="poro-gamma" value="16.0" step="0.1" min="1" max="100"></div>
+              <div class="field-group"><label for="poro-theta">&theta; (&deg;)</label><input type="number" id="poro-theta" value="0.0" step="0.5" min="0" max="89"></div>
+            </div>
+
+            <div class="washburn-chip" id="washburn-factor-display">Washburn Size Factor: <strong>0.6400</strong> &mu;m&middot;bar</div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="poro-holder">Sample Cell Area</label>
+                <select id="poro-holder">
+                  <option value="3.1416">25 mm (active 20 mm · 3.14 cm²)</option>
+                  <option value="1.3273">18 mm (active 13 mm · 1.33 cm²)</option>
+                  <option value="8.0425">37 mm (active 32 mm · 8.04 cm²)</option>
+                  <option value="13.8544">47 mm (active 42 mm · 13.85 cm²)</option>
+                  <option value="0.9425">Hollow Fiber (1 mm ID × 3 cm)</option>
+                </select>
+              </div>
+              <div class="field-group"><label for="poro-thickness">Thickness (&mu;m)</label><input type="number" id="poro-thickness" value="100" step="5" min="1" max="15000"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="poro-smooth">LOWESS Smoothing: <strong id="poro-smooth-val">0.06</strong></label>
+              <input type="range" id="poro-smooth" min="0" max="0.25" step="0.01" value="0.06">
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-export-svg" class="btn btn-primary">Download SVG</button>
+              <button type="button" id="btn-export-png" class="btn btn-secondary">PNG 300 DPI</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
+              <button type="button" id="btn-copy-methods" class="btn btn-ghost">Copy Paper Text</button>
+            </div>
+            <p id="poro-copy-status" class="status-note" aria-live="polite"></p>
+          </aside>
+
+          <div class="workspace-main">
+            <div id="cfp-lep-handoff" class="diag-banner diag-info" hidden></div>
+
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span class="kpi-label">Bubble Point (d<sub>max</sub>)</span>
+                <strong class="kpi-value" id="kpi-bp">—</strong>
+                <span class="kpi-sub" id="kpi-bp-sub">Auto 2nd-derivative</span>
+              </div>
+              <div class="kpi-card kpi-accent">
+                <span class="kpi-label">Mean Flow Pore (MFP)</span>
+                <strong class="kpi-value" id="kpi-mfp">—</strong>
+                <span class="kpi-sub" id="kpi-mfp-sub">Wet &cap; Half-Dry</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Minimum Pore (98%)</span>
+                <strong class="kpi-value" id="kpi-min">—</strong>
+                <span class="kpi-sub" id="kpi-min-sub">98% convergence</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Gas Permeability</span>
+                <strong class="kpi-value" id="kpi-perm">—</strong>
+                <span class="kpi-sub" id="kpi-darcy-sub">Darcy k</span>
+              </div>
+            </div>
+
+            <div id="poro-diagnostics" class="diag-stack" aria-live="polite"></div>
+
+            <div class="charts-grid">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>1. Wet &amp; Dry Flow Curves vs. Pressure</h3>
+                  <span class="hint">Hover points for exact coordinates</span>
+                </div>
+                <div id="chart-flow" class="svg-host"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>2. Differential Flow Distribution (%)</h3>
+                  <label class="inline-toggle"><input type="checkbox" id="poro-log-x"><span>Log X-Axis</span></label>
+                </div>
+                <div id="chart-dist" class="svg-host"></div>
+              </article>
+            </div>
+
+            <article class="card chart-card">
+              <div class="card-head">
+                <h3>3. Hagen–Poiseuille Relative Pore Number Distribution (%)</h3>
+                <span class="hint">Inversely weighted by D<sup>4</sup></span>
+              </div>
+              <div id="chart-num" class="svg-host"></div>
+            </article>
+
+            <article class="card">
+              <h3>Multi-Sample Comparison Summary</h3>
+              <div tabindex="0" role="region" aria-labelledby="cfp-cmp-cap" class="table-wrapper">
+                <table class="responsive-data-table">
+                  <caption id="cfp-cmp-cap">Active Overlay Samples — Key Through-Pore &amp; Permeability Metrics</caption>
+                  <thead>
+                    <tr>
+                      <th>Sample</th>
+                      <th>d<sub>max</sub> (&mu;m)</th>
+                      <th>MFP (&mu;m)</th>
+                      <th>d<sub>min</sub> (&mu;m)</th>
+                      <th>d<sub>max</sub>/MFP</th>
+                      <th>Gas Perm</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cfp-compare-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <details class="card instrument-notes">
+              <summary>Instrument Notes — Benchtop Capillary Porometer Hardware, Holders &amp; Part Numbers</summary>
+              <div class="notes-body">
+                <p><strong>Porometer 3G Series Limits (SF 0.64):</strong> 3G Micro/Macro up to 6.94 bar (~0.092 &mu;m min); 3Gz up to 17.0 bar (~0.038 &mu;m); 3Gzh up to 35.0 bar (~0.013–0.018 &mu;m). Standard 2.5 mm O-rings reduce active sample diameter by 5 mm. Always place support screen large holes UP, dry water-wet samples before adding fluorinated fluid, drain coalescer trap, and verify RS232 at <code>9600-8-N-1</code>.</p>
+                <p><strong>Common Holder &amp; O-Ring P/Ns:</strong> 18 mm (<code>01150-10033-18-8</code>, O-ring <code>51000-20001400</code>), 25 mm (<code>01150-10033-25-4</code>, O-ring <code>51000-25002000</code>), 37 mm (<code>01150-10033-37-4</code>, O-ring <code>51000-20003300</code>), 47 mm (<code>01150-10033-47-4</code>, O-ring <code>51000-20004300</code>), Universal 10–50 mm (<code>01150-10033-U</code>), In-Plane Compression (<code>01150-10037-C</code>), External Manifold (<code>01150-10036</code>).</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 04: CORRELATION ==================== -->
+    <section id="panel-corr" role="tabpanel" aria-labelledby="tab-corr" hidden="until-found">
+      <div class="panel-body">
+        <div class="split-layout">
+          <aside class="sidebar-controls card">
+            <h2>Stage 4: WCA &times; LEP &times; CFP</h2>
+            <p class="hint">Synthesize all three measurements across your membrane series. Cohort edits persist automatically in browser storage.</p>
+
+            <div class="field-group">
+              <label for="corr-gamma">Reference Feed Surface Tension &gamma;<sub>L</sub> (mN/m)</label>
+              <input type="number" id="corr-gamma" value="72.74" step="0.1" min="10" max="90">
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-corr-template" class="btn btn-secondary">Template CSV</button>
+              <button type="button" id="btn-reset-cohort" class="btn btn-ghost">Reset Demo</button>
+            </div>
+
+            <div class="field-group">
+              <label for="corr-file">Import Cohort CSV</label>
+              <input type="file" id="corr-file" accept=".csv,.txt">
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btn-corr-svg" class="btn btn-primary">Parity SVG</button>
+              <button type="button" id="btn-corr-png" class="btn btn-secondary">PNG 300 DPI</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btn-export-corr-csv" class="btn btn-secondary">Export CSV</button>
+              <button type="button" id="btn-copy-corr-text" class="btn btn-ghost">Copy Discussion</button>
+            </div>
+            <p id="corr-copy-status" class="status-note" aria-live="polite"></p>
+          </aside>
+
+          <div class="workspace-main">
+            <div class="kpi-grid">
+              <div class="kpi-card kpi-accent">
+                <span class="kpi-label">Fitted Franken Factor</span>
+                <strong class="kpi-value" id="kpi-corr-bfit">—</strong>
+                <span class="kpi-sub" id="kpi-corr-n">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Model Parity (R²)</span>
+                <strong class="kpi-value" id="kpi-corr-r2">—</strong>
+                <span class="kpi-sub" id="kpi-corr-rmse">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Perm vs. LEP Trade-Off</span>
+                <strong class="kpi-value" id="kpi-corr-perm">—</strong>
+                <span class="kpi-sub" id="kpi-corr-sfe">—</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Governing Model</span>
+                <strong class="kpi-value">LEP &prop; &minus;cos&theta;/d<sub>max</sub></strong>
+                <span class="kpi-sub">Franken (1987)</span>
+              </div>
+            </div>
+
+            <div id="corr-diagnostics" class="diag-stack" aria-live="polite"></div>
+
+            <div class="charts-grid">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>1. Franken Parity Plot (Predicted vs. Experimental)</h3>
+                  <span class="hint" id="corr-parity-sub">—</span>
+                </div>
+                <div id="chart-corr-parity" class="svg-host"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>2. Wetting Safety Design Map (d<sub>max</sub> &times; &theta;)</h3>
+                  <span class="hint">Iso-LEP contours (bar)</span>
+                </div>
+                <div id="chart-corr-map" class="svg-host"></div>
+              </article>
+            </div>
+
+            <div class="charts-grid">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>3. Tri-Instrument Pearson Matrix (r)</h3>
+                  <span class="hint">Hover cells for exact r</span>
+                </div>
+                <div id="chart-corr-heat" class="svg-host"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-head">
+                  <h3>4. Permeability–LEP Trade-Off</h3>
+                  <span class="hint">Bubble size = WCA &theta;</span>
+                </div>
+                <div id="chart-corr-trade" class="svg-host"></div>
+              </article>
+            </div>
+
+            <article class="card">
+              <h3>Editable Multi-Sample Cohort Table</h3>
+              <div tabindex="0" role="region" aria-labelledby="cohort-table-cap" class="table-wrapper">
+                <table class="responsive-data-table cohort-table">
+                  <caption id="cohort-table-cap">Combined WCA/SFE, LEP, and CFP Dataset</caption>
+                  <thead>
+                    <tr>
+                      <th>Sample</th>
+                      <th>d<sub>max</sub> (&mu;m)</th>
+                      <th>MFP (&mu;m)</th>
+                      <th>&theta; (&deg;)</th>
+                      <th>SFE (mJ/m²)</th>
+                      <th>Perm</th>
+                      <th>LEP<sub>exp</sub></th>
+                      <th>&plusmn;SD</th>
+                      <th>LEP<sub>pred</sub></th>
+                      <th>B<sub>emp</sub></th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="cohort-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 05: LAB TOOLS ==================== -->
+    <section id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" hidden="until-found">
+      <div class="panel-body">
+        <div class="charts-grid">
+          <article class="card">
+            <h2>WCA Setup &amp; ISO 19403 Advisor</h2>
+            <div class="grid-2">
+              <div class="field-group"><label for="fw-method">Method</label><select id="fw-method"><option value="sessile">Sessile Drop</option><option value="pendant">Pendant Drop (ISO 19403-3)</option><option value="extcont">Extension &amp; Contraction (ISO 19403-6)</option><option value="sliding">Sliding Method (ISO 19403-7)</option></select></div>
+              <div class="field-group"><label for="fw-liquid">Liquid Type</label><select id="fw-liquid"><option value="water">Water / Polar</option><option value="low_st">Low Surface Tension (Ethanol)</option><option value="viscous">High Viscosity (Glycerol)</option><option value="acid">Dilute Acid/Alkali</option><option value="oil">Oil / Grease / Pigment</option></select></div>
+              <div class="field-group"><label for="fw-ca">Contact Angle Regime</label><select id="fw-ca"><option value="mid">Moderate (20&deg;–95&deg;)</option><option value="high">Hydrophobic (&gt;95&deg;)</option><option value="low">Spreading (&lt;20&deg;)</option></select></div>
+              <div class="field-group"><label for="fw-solid">Sample Form</label><select id="fw-solid"><option value="rigid">Rigid Plate</option><option value="film">Thin Film / Membrane</option><option value="rough">Rough / Inhomogeneous</option></select></div>
+            </div>
+            <div id="wiz-famas-output" class="wizard-output"></div>
+          </article>
+
+          <article class="card">
+            <h2>Porometry Pre-Run Planner</h2>
+            <div class="grid-2">
+              <div class="field-group"><label for="wiz-dmax">Est. D<sub>max</sub> (&mu;m)</label><input type="number" id="wiz-dmax" value="1.5" step="0.05" min="0.02" max="500"></div>
+              <div class="field-group"><label for="wiz-dmin">Est. D<sub>min</sub> (&mu;m)</label><input type="number" id="wiz-dmin" value="0.1" step="0.01" min="0.013" max="500"></div>
+              <div class="field-group"><label for="wiz-fluid">Wetting Fluid</label><select id="wiz-fluid"><option value="16.0">Fluorinated (16.0 mN/m)</option><option value="20.1">Silicone-based (20.1 mN/m)</option><option value="22.3">Ethanol (22.3 mN/m)</option></select></div>
+              <div class="field-group"><label for="wiz-geom">Sample Geometry</label><select id="wiz-geom"><option value="flat_std">Flat Sheet — Standard</option><option value="flat_high">Flat Sheet — High Porosity</option><option value="flat_low">Flat Sheet — Low Permeability</option><option value="flat_thick">Flat Sheet — Thick (&gt;4 mm)</option><option value="hollow">Hollow Fiber (Epoxy Potted)</option><option value="inplane">Layered Composite (In-Plane)</option></select></div>
+            </div>
+            <div id="wiz-poro-output" class="wizard-output"></div>
+          </article>
+        </div>
+
+        <!-- Simulator 1: WCA & Sliding + Simulator 3: CFP -->
+        <div class="charts-grid">
+          <article class="card">
+            <div class="card-head"><h2>1. Contact Angle, Wenzel &amp; Sliding Simulator</h2></div>
+            <div class="grid-3">
+              <div class="field-group"><label for="ca-theta">Young &theta;<sub>Y</sub>: <strong id="ca-theta-val">80&deg;</strong></label><input type="range" id="ca-theta" min="15" max="150" step="1" value="80"></div>
+              <div class="field-group"><label for="ca-rough">Roughness r<sub>w</sub>: <strong id="ca-rough-val">1.00</strong></label><input type="range" id="ca-rough" min="1.0" max="1.8" step="0.05" value="1.0"></div>
+              <div class="field-group"><label for="ca-tilt">Stage Tilt &alpha;: <strong id="ca-tilt-val">0&deg;</strong></label><input type="range" id="ca-tilt" min="0" max="50" step="1" value="0"></div>
+            </div>
+            <div id="sim-drop-svg" class="svg-host"></div>
+            <div class="calc-result-row" id="sim-drop-readout"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>3. Capillary Flow Porometry Live Simulator</h2>
+              <div class="btn-row-tight">
+                <button type="button" id="sim-play" class="btn btn-sm btn-primary">&#9654; Sweep</button>
+                <button type="button" id="sim-reset" class="btn btn-sm btn-ghost">Reset</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field-group"><label for="sim-pressure">Gas Pressure: <strong id="sim-p-label">0.00 bar</strong> (<span id="sim-d-label">&infin;</span>)</label><input type="range" id="sim-pressure" min="0" max="1.6" step="0.01" value="0.00"></div>
+              <div class="field-group"><label for="sim-mode">Scenario</label><select id="sim-mode"><option value="ideal">Ideal 1.0 &mu;m Membrane</option><option value="pinhole">Pinhole Defect (Early BP)</option><option value="narrow">Range Too Narrow</option></select></div>
+            </div>
+            <div id="sim-poro-svg" class="svg-host"></div>
+            <p class="hint" id="sim-poro-caption"></p>
+          </article>
+        </div>
+
+        <!-- Simulator 2: LEP Live Breakthrough -->
+        <article class="card">
+          <div class="card-head">
+            <h2>2. Liquid Entry Pressure (LEP) Live Breakthrough Simulator</h2>
+            <div class="btn-row-tight">
+              <button type="button" id="lep-sim-play" class="btn btn-sm btn-primary">&#9654; Ramp &Delta;P</button>
+              <button type="button" id="lep-sim-reset" class="btn btn-sm btn-ghost">Reset</button>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="field-group"><label for="lep-sim-p">Hydrostatic Pressure &Delta;P: <strong id="lep-sim-p-val">0.00 bar</strong></label><input type="range" id="lep-sim-p" min="0" max="5.0" step="0.02" value="0.00"></div>
+            <div class="field-group"><label for="lep-sim-scenario">Membrane &amp; Feed Scenario</label><select id="lep-sim-scenario"><option value="ptfe_20">Hydrophobic PTFE · Water 20 &deg;C (~2.9 bar)</option><option value="ptfe_80">Hot Feed · Water 80 &deg;C (Thermal Derating)</option><option value="surfactant">Surfactant / Ethanol Feed (Collapse)</option><option value="pinhole">Pinhole Defect (1.6 &mu;m Flaw)</option><option value="hydrophilic">Hydrophilic Membrane (&theta;=75&deg;)</option></select></div>
+            <div class="field-group"><label for="lep-sim-b">Franken Factor B: <strong id="lep-sim-b-val">0.55</strong></label><input type="range" id="lep-sim-b" min="0.30" max="1.00" step="0.05" value="0.55"></div>
+            <div class="field-group"><label for="lep-sim-dmax">Max Pore d<sub>max</sub>: <strong id="lep-sim-dmax-val">0.40 &mu;m</strong></label><input type="range" id="lep-sim-dmax" min="0.15" max="1.50" step="0.01" value="0.40"></div>
+            <div class="field-group"><label for="lep-sim-theta">WCA &theta;: <strong id="lep-sim-theta-val">136&deg;</strong></label><input type="range" id="lep-sim-theta" min="70" max="155" step="1" value="136"></div>
+            <div class="field-group"><label for="lep-sim-gamma">Feed &gamma;<sub>L</sub>: <strong id="lep-sim-gamma-val">72.8 mN/m</strong></label><input type="range" id="lep-sim-gamma" min="25" max="75" step="0.5" value="72.8"></div>
+          </div>
+          <div id="sim-lep-svg" class="svg-host"></div>
+          <div class="calc-result-row" id="sim-lep-readout"></div>
+          <p class="hint" id="sim-lep-caption"></p>
+        </article>
+
+        <div class="charts-grid">
+          <article class="card">
+            <div class="card-head">
+              <h2>Troubleshooting Finder</h2>
+              <div class="filter-pills" id="ts-filters">
+                <button type="button" class="pill active" data-cat="all">All</button>
+                <button type="button" class="pill" data-cat="wca">WCA</button>
+                <button type="button" class="pill" data-cat="lep">LEP</button>
+                <button type="button" class="pill" data-cat="cfp">CFP</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="ts-search" class="sr-only">Search symptom</label>
+              <input type="search" id="ts-search" placeholder="Search symptom (e.g. pinhole, bubble point, det', needle, B > 1)...">
+            </div>
+            <div id="ts-list" class="ts-list"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h2>Lab Operator Quiz</h2>
+              <span class="badge-pill" id="quiz-score">0 / 7</span>
+            </div>
+            <div id="quiz-container" class="quiz-stack"></div>
+            <button type="button" id="quiz-reset" class="btn btn-ghost">Reset Quiz</button>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>Offline Scientific Suite · Sequential Characterization Workflow: WCA &amp; SFE &rarr; LEP &rarr; Capillary Flow Porometry &rarr; Tri-Correlation · Open-Source MIT License</p>
+  </footer>
+</body>
+</html>

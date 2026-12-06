@@ -1,0 +1,13 @@
+# Ignore vendor manuals, NDA documents, and copyrighted papers when publishing to GitHub
+*.pdf
+*.ppt
+*.pptx
+*.txt
+In plane compression pore size permeability/
+Instrument data/
+
+# OS & Python artifacts
+.DS_Store
+__pycache__/
+*.pyc
+.venv/

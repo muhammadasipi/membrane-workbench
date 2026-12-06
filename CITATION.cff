@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "Membrane & Interface Characterization Workbench (WCA -> LEP -> CFP -> Correlation)"
+message: "If you use this workbench or its analysis scripts in academic work, please cite it as below."
+type: software
+authors:
+  - family-names: Qostolani
+    given-names: M Asipi
+    orcid: "https://orcid.org/0009-0005-7295-2267"
+repository-code: "https://github.com/muhammadasipi/membrane-workbench"
+url: "https://muhammadasipi.github.io/membrane-workbench/"
+license: MIT
+keywords:
+  - membrane characterization
+  - contact angle
+  - surface free energy
+  - liquid entry pressure
+  - capillary flow porometry
+  - membrane distillation
