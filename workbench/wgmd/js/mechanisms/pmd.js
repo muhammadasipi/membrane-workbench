@@ -1,15 +1,16 @@
 /* =========================================================================
-   Mechanism: Photothermal Membrane Distillation (PMD) horizontal cutaway.
-   Driver variable theta = one tracked solar-evaporation cycle (0..360 deg).
-   Closed-form energy balance couples solar irradiance (0.5..5.0 suns) to
-   localized interfacial peak temperature T_fm > T_f,bulk and Antoine flux.
+   Mechanism: Photothermal Membrane Distillation (PMD) full benchtop rig.
+   Matches the vertical elevated module orientation of WGMD with ambient feed
+   tank + rotameter (left), solar lamp beaming into quartz window + localized
+   photothermal absorber (center-top), DAQ balance/TDS/monitor (lower-center),
+   and coolant tank + rotameter (right).
    ========================================================================= */
 import { HUES, mod, clamp01, smooth, D2R } from '../kit.js';
-import { buildPermeateDaq } from '../daq.js';
+import { buildPermeateDaq, buildReservoirTank, buildFlowMeter } from '../daq.js';
 
 // ---------- coupled solar-thermal PMD energy balance ----------
 const TF_BULK = 25;         // ambient saline feed temperature (deg C)
-const TC = 20;              // cold permeate / cooling base temperature (deg C)
+const TC = 20;              // cold coolant bulk temperature (deg C)
 const AW_SEAWATER = 0.981;  // water activity for 3.5 wt% NaCl feed
 const ALPHA_SOL = 0.94;     // broadband solar absorptance of absorber coating
 const HF = 18;              // feed convection heat-loss coeff (W m^-2 K^-1)
@@ -19,6 +20,7 @@ const CM = 0.24;            // membrane mass-transfer coeff (kg m^-2 h^-1 kPa^-1
 const HFG_CONV = 666.7;     // W m^-2 per LMH (h_fg = 2400 kJ/kg)
 const COLLECT_START = 6;
 const COLLECT_MAX = 50;
+const FEED_TDS = 35000;
 
 function solarSuns(s) {
   return 0.5 + 4.5 * clamp01(s?.input ?? 0.333); // 0.5..5.0 suns (default 2.0 suns)
@@ -56,6 +58,10 @@ function calcPmdMetrics(suns) {
   return { suns, tfm, tpm, dpv, flux, etaSol };
 }
 
+function calcTds(suns, theta) {
+  return Math.max(0.5, 3.4 + 0.30 * suns + 0.12 * Math.sin(theta * D2R * 2));
+}
+
 function tempProfile(u, suns) {
   const m = calcPmdMetrics(suns);
   const x = clamp01(u);
@@ -74,32 +80,32 @@ function boundsOf(s) {
   ];
 }
 
-// ---------- horizontal cell geometry constants ----------
-const SX0 = -2.05;
-const SX1 = 1.70;
-const SW = SX1 - SX0;
-const SXC = (SX0 + SX1) / 2;
-const SD = 1.54;
+// ---------- elevated vertical PMD module & bench coordinates ----------
+const CELL_Y0 = 2.15;
+const CELL_Y1 = 4.40;
+const CELL_H = CELL_Y1 - CELL_Y0;
+const CELL_YC = (CELL_Y0 + CELL_Y1) / 2;
+const CELL_D = 1.28;
 
-const COOL_Y0 = 0.80, COOL_Y1 = 0.98;
-const PERM_Y0 = 0.98, PERM_Y1 = 1.66;
-const MEM_Y0 = 1.66, MEM_Y1 = 2.12;
-const ABS_Y0 = 2.12, ABS_Y1 = 2.26;
-const FEED_Y0 = 2.26, FEED_Y1 = 2.90;
-const WIN_Y0 = 2.90, WIN_Y1 = 3.06;
+const WIN_X0 = -1.42, WIN_X1 = -1.32;
+const FEED_X0 = -1.32, FEED_X1 = -0.70;
+const ABS_X0 = -0.70, ABS_X1 = -0.58;
+const MEM_X0 = -0.58, MEM_X1 = -0.24;
+const GAP_X0 = -0.24, GAP_X1 = 0.36;
+const PLATE_X0 = 0.36, PLATE_X1 = 0.52;
+const COOL_X0 = 0.52, COOL_X1 = 1.18;
 
-const PORE_XS = [-1.60, -1.00, -0.40, 0.20, 0.80, 1.40];
-const PORE_W = 0.12;
-const TRACK_PORE_X = PORE_XS[2];
-const FLASK_X = 3.20;
-const MON_X = 5.00;
-const FLASK_R = 0.48;
-const FLASK_H = 1.96;
-const FEED_TDS = 35000;
+const PORE_YS = [2.45, 2.85, 3.25, 3.65, 4.05];
+const PORE_H = 0.095;
+const TRACK_PORE_Y = PORE_YS[2];
 
-function calcTds(suns, theta) {
-  return Math.max(0.5, 3.4 + 0.30 * suns + 0.12 * Math.sin(theta * D2R * 2));
-}
+const LAMP_X = -2.85;
+const FEED_TANK_X = -4.20;
+const FEED_METER_X = -4.72;
+const COOL_TANK_X = 4.10;
+const COOL_METER_X = 4.62;
+const FLASK_X = -0.68;
+const MON_X = 0.92;
 
 const C = { solar: HUES.red, evap: HUES.ochre, vap: HUES.blue, out: HUES.grey };
 
@@ -110,11 +116,11 @@ export default {
     pageTitle: 'Photothermal Membrane Distillation (PMD)',
     shortTitle: 'Photothermal Membrane Distillation (PMD)',
     fig: 'Fig. 04',
-    caption: 'Solar-driven PMD · optical quartz window · photothermal absorber · localized heating',
+    caption: 'Solar-driven PMD rig · optical quartz window · photothermal absorber · TDS & weight DAQ',
     title: 'Photothermal Membrane Distillation (PMD)',
     lede: 'Localized solar absorption heats only the membrane interface while bulk brine stays near ambient temperature.',
-    titleBlock: { title: 'Solar PMD cell', dwg: 'MD-PM-004', scale: 'NTS' },
-    alt: 'Interactive 3D cutaway of a horizontal Photothermal Membrane Distillation cell under solar illumination',
+    titleBlock: { title: 'Solar PMD bench rig', dwg: 'MD-PM-004', scale: 'NTS' },
+    alt: 'Interactive 3D benchtop Photothermal Membrane Distillation rig with feed tank, coolant tank, flow meters, solar lamp, TDS probe, weighing balance, and monitor',
     siblings: [
       { id: 'wgmd', label: 'WGMD' },
       { id: 'pmd', label: 'Photothermal MD' },
@@ -131,7 +137,7 @@ export default {
       short: 'SOLAR',
       key: 'Photothermal heat',
       color: C.solar,
-      text: 'Collimated sunlight passes through the optical quartz window and ambient feed brine without heating the bulk liquid. Broadband carbon/MXene coating converts 94% of incident light into intense localized heat at the membrane top face.',
+      text: 'Collimated sunlight passes horizontally through the optical quartz window and ambient saline feed without heating the 25 °C bulk tank. Broadband coating absorbs 94% of incident light directly at the membrane face.',
     },
     {
       name: 'Surface evap',
@@ -140,7 +146,7 @@ export default {
       short: 'EVAP',
       key: 'Interfacial evap',
       color: C.evap,
-      text: 'Localized interfacial temperature rises well above the 25 °C feed bulk, driving rapid evaporation right at the hydrophobic pore menisci while dissolved salt ions bounce back into the saline channel.',
+      text: 'Localized interfacial temperature climbs well above the 25 °C brine circulating from the feed flow meter, evaporating pure water right at the hydrophobic menisci while salt ions bounce back into the retentate loop.',
     },
     {
       name: 'Vapour cross',
@@ -149,16 +155,16 @@ export default {
       short: 'VAPOUR',
       key: 'Pore diffusion',
       color: C.vap,
-      text: 'Pure water vapour diffuses downward through the air-filled porous PVDF support from the hot absorber interface to the cooler underside, isolating heat where evaporation actually happens.',
+      text: 'Pure water vapour diffuses horizontally through the air-filled porous PVDF membrane from the hot photothermal coating into the cooler permeate water gap cooled by the counter-current coolant loop.',
     },
     {
       name: 'Condense out',
       nick: 'collect',
       list: 'Collect',
       short: 'COLLECT',
-      key: 'Distillate out',
+      key: 'Permeate DAQ',
       color: C.out,
-      text: 'Vapour condenses inside the cooled permeate channel above the finned copper baseplate and flows through the distillate tube into the graduated cylinder.',
+      text: 'Condensed permeate overflows around the side into the graduated beaker on the electronic balance. Both balance weight and submerged TDS probe readings stream continuously to the DAQ monitoring display.',
     },
   ],
   bounds: boundsOf,
@@ -195,7 +201,7 @@ export default {
   },
   chart: {
     label: 'Transport cycle',
-    note: 'Peak interfacial temperature exceeds bulk brine (25 °C); raise Solar irradiance to accelerate flux.',
+    note: 'Interfacial T_fm peaks above 25 °C feed bulk; raise Solar irradiance to accelerate vapour flux.',
     markers: [
       { at: (s) => boundsOf(s)[1], kind: 'tick' },
       { at: (s) => boundsOf(s)[2], kind: 'tick' },
@@ -209,19 +215,19 @@ export default {
   ],
   actions: [{ label: 'Tare & drain', run: (s) => { s.mech.draining = true; s.mech.resetDaq?.(); } }],
   view: {
-    target: [1.40, 2.10, 0],
-    dir: [1.3, 1.45, 6.5],
-    radius: 4.20,
-    radiusFigure: 4.40,
-    radiusCompact: 5.0,
-    minDist: 6,
-    maxDist: 42,
-    box: [[-2.75, 0, -1.0], [5.80, 4.35, 1.0]],
+    target: [0.0, 2.30, 0],
+    dir: [0.40, 1.20, 8.2],
+    radius: 4.95,
+    radiusFigure: 5.15,
+    radiusCompact: 5.8,
+    minDist: 7,
+    maxDist: 48,
+    box: [[-5.1, 0, -0.9], [5.0, 4.75, 0.9]],
   },
-  compactCallouts: [1, 4, 5, 10, 11, 12],
+  compactCallouts: [1, 3, 5, 8, 10, 12],
 
   build(kit, { state }) {
-    const { THREE, part, ghost, ghostRings, toon, M, lineMat, inkRing, stream, scene } = kit;
+    const { THREE, part, ghost, ghostRings, toon, M, lineMat, inkRing, xCyl, stream, scene } = kit;
     const root = new THREE.Group();
     scene.add(root);
 
@@ -244,26 +250,57 @@ export default {
     const C_FEED_WARM = new THREE.Color('#d97706');
     const tmpColor = new THREE.Color();
 
-    /* ---------- ground line, baseplate, stand & tie-bolts ---------- */
+    /* ---------- Bench surface line & rear gantry supporting elevated PMD module ---------- */
     root.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.2, 0, 0), new THREE.Vector3(6.0, 0, 0)]),
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-5.5, 0, 0), new THREE.Vector3(5.5, 0, 0)]),
       lineMat,
     ));
 
-    const basePlate = part(new THREE.BoxGeometry(SW + 0.40, 0.16, SD + 0.36), M.dark);
-    basePlate.position.set(SXC, 0.08, 0);
-    root.add(basePlate);
-
-    [-1.45, 1.10].forEach((fx) => {
-      const foot = part(new THREE.BoxGeometry(0.42, 0.64, SD + 0.10), M.steel);
-      foot.position.set(fx, 0.48, 0);
+    [-1.12, 0.96].forEach((gx) => {
+      const post = part(new THREE.BoxGeometry(0.14, CELL_Y0 + 0.12, 0.14), M.steel);
+      post.position.set(gx, (CELL_Y0 + 0.12) / 2, -0.74);
+      root.add(post);
+      const foot = part(new THREE.BoxGeometry(0.32, 0.08, 0.34), M.dark);
+      foot.position.set(gx, 0.04, -0.74);
       root.add(foot);
     });
 
+    const modTopBar = part(new THREE.BoxGeometry(2.90, 0.14, CELL_D + 0.24), M.dark);
+    modTopBar.position.set(-0.12, CELL_Y1 + 0.07, 0);
+    housingGroup.add(modTopBar);
+
+    const modBotBar = part(new THREE.BoxGeometry(2.90, 0.12, CELL_D + 0.24), M.dark);
+    modBotBar.position.set(-0.12, CELL_Y0 - 0.06, 0);
+    housingGroup.add(modBotBar);
+
+    /* ---------- Bench Peripherals: Ambient Feed Tank, Coolant Tank, Flow Meters, DAQ ---------- */
+    const feedTank = buildReservoirTank(kit, {
+      x: FEED_TANK_X,
+      liquidColor: 0x5698eb,
+      showCoil: false,
+      label: 'AMBIENT FEED',
+      initTemp: '25 °C',
+    });
+    root.add(feedTank.group);
+
+    const coolTank = buildReservoirTank(kit, {
+      x: COOL_TANK_X,
+      liquidColor: 0x5698eb,
+      coilColor: 0x0f52ba,
+      showCoil: true,
+      label: 'COOLANT',
+      initTemp: '20 °C',
+    });
+    root.add(coolTank.group);
+
+    const feedMeter = buildFlowMeter(kit, { x: FEED_METER_X, y: 2.85, bobColor: 0x0f52ba });
+    const coolMeter = buildFlowMeter(kit, { x: COOL_METER_X, y: 2.85, bobColor: 0x0f52ba });
+    root.add(feedMeter.group, coolMeter.group);
+
     const daq = buildPermeateDaq(kit, {
       flaskX: FLASK_X,
-      flaskR: FLASK_R,
-      flaskH: FLASK_H,
+      flaskR: 0.38,
+      flaskH: 1.18,
       monX: MON_X,
       collectMax: COLLECT_MAX,
       liquidColor: C.vap,
@@ -271,69 +308,52 @@ export default {
     root.add(daq.group);
     state.mech.resetDaq = () => daq.resetHistory();
 
-    // 4 vertical stainless clamping tie-bolts
-    [SX0 - 0.14, SX1 + 0.14].forEach((bx) => {
-      [-0.84, 0.84].forEach((bz) => {
-        const bolt = part(new THREE.CylinderGeometry(0.048, 0.048, 2.52, 14), M.steel);
-        bolt.position.set(bx, 1.91, bz);
-        root.add(bolt);
-        [0.68, 3.14].forEach((ny) => {
-          const nut = part(new THREE.CylinderGeometry(0.09, 0.09, 0.11, 6), M.dark);
-          nut.position.set(bx, ny, bz);
-          root.add(nut);
-        });
-      });
-    });
+    /* ---------- Horizontal Solar Simulator Lamp + Collimated Sunbeams ---------- */
+    const lampBody = part(new THREE.BoxGeometry(0.16, 1.88, 1.02), M.steel);
+    lampBody.position.set(LAMP_X, CELL_YC, 0);
+    solarGroup.add(lampBody);
 
-    /* ---------- Solar Simulator Hood & Collimated Sunbeams ---------- */
-    const hoodFrame = part(new THREE.BoxGeometry(SW + 0.16, 0.16, 1.18), M.steel);
-    hoodFrame.position.set(SXC, 4.24, 0);
-    solarGroup.add(hoodFrame);
+    const lampSupport = part(new THREE.BoxGeometry(0.10, CELL_YC - 0.10, 0.14), M.dark);
+    lampSupport.position.set(LAMP_X, (CELL_YC - 0.10) / 2, -0.35);
+    solarGroup.add(lampSupport);
 
     const lampStripMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72 });
-    const lampStrip = new THREE.Mesh(new THREE.BoxGeometry(SW - 0.24, 0.05, 0.90), lampStripMat);
-    lampStrip.position.set(SXC, 4.14, 0);
+    const lampStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.66, 0.84), lampStripMat);
+    lampStrip.position.set(LAMP_X + 0.09, CELL_YC, 0);
     solarGroup.add(lampStrip);
 
-    const beamMats = PORE_XS.map((px) => {
+    const beamLen = ABS_X0 - (LAMP_X + 0.12);
+    const beamMats = PORE_YS.map((py) => {
       const bm = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.16, depthWrite: false });
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 4.12 - ABS_Y1, 16, 1, true), bm);
-      beam.position.set(px, (4.12 + ABS_Y1) / 2, 0.24);
+      const beam = new THREE.Mesh(xCyl(0.09, beamLen, 14, true), bm);
+      beam.position.set((LAMP_X + 0.12 + ABS_X0) / 2, py, 0.22);
       beam.renderOrder = 2;
       solarGroup.add(beam);
       return bm;
     });
 
-    const solarStreams = [-1.28, -0.20, 0.88].map((sx) => stream([
-      new THREE.Vector3(sx, 4.12, 0.36),
-      new THREE.Vector3(sx, 3.30, 0.36),
-      new THREE.Vector3(sx, ABS_Y1 + 0.04, 0.36),
-    ], C.evap, { parent: solarGroup, count: 14, size: 5.5 }));
+    const solarStreams = [2.65, 3.25, 3.85].map((sy) => stream([
+      new THREE.Vector3(LAMP_X + 0.14, sy, 0.32),
+      new THREE.Vector3(-1.75, sy, 0.32),
+      new THREE.Vector3(ABS_X0 - 0.03, sy, 0.32),
+    ], C.evap, { parent: solarGroup, count: 14, size: 5.0 }));
 
-    /* ---------- Optical Quartz Window (top cover) ---------- */
-    const winH = WIN_Y1 - WIN_Y0;
-    const winYC = (WIN_Y0 + WIN_Y1) / 2;
-    const winGlass = part(new THREE.BoxGeometry(SW - 0.12, winH, SD - 0.12), M.glass, { edges: false, outline: false });
-    winGlass.position.set(SXC, winYC, 0);
+    /* ---------- Optical Quartz Window (left face of elevated PMD cell) ---------- */
+    const winW = WIN_X1 - WIN_X0;
+    const winXC = (WIN_X0 + WIN_X1) / 2;
+    const winGlass = part(new THREE.BoxGeometry(winW, CELL_H - 0.08, CELL_D - 0.08), M.glass, { edges: false, outline: false });
+    winGlass.position.set(winXC, CELL_YC, 0);
     housingGroup.add(winGlass);
 
-    // Steel bezel rails framing the optical window
-    [SX0 - 0.04, SX1 + 0.04].forEach((rx) => {
-      const rail = part(new THREE.BoxGeometry(0.14, winH + 0.04, SD + 0.08), M.dark);
-      rail.position.set(rx, winYC, 0);
-      housingGroup.add(rail);
-    });
-    [-SD / 2, SD / 2].forEach((rz) => {
-      const rail = part(new THREE.BoxGeometry(SW + 0.22, winH + 0.04, 0.08), M.dark);
-      rail.position.set(SXC, winYC, rz);
-      housingGroup.add(rail);
-    });
+    const winFrame = ghost(new THREE.BoxGeometry(winW + 0.02, CELL_H, CELL_D));
+    winFrame.position.set(winXC, CELL_YC, 0);
+    housingGroup.add(winFrame);
 
-    /* ---------- Ambient Saline Feed Channel (horizontal flow) ---------- */
-    const feedH = FEED_Y1 - FEED_Y0;
-    const feedYC = (FEED_Y0 + FEED_Y1) / 2;
-    const feedShell = ghost(new THREE.BoxGeometry(SW, feedH, SD));
-    feedShell.position.set(SXC, feedYC, 0);
+    /* ---------- Ambient Saline Feed Channel + Feed Loop ---------- */
+    const feedW = FEED_X1 - FEED_X0;
+    const feedXC = (FEED_X0 + FEED_X1) / 2;
+    const feedShell = ghost(new THREE.BoxGeometry(feedW, CELL_H, CELL_D));
+    feedShell.position.set(feedXC, CELL_YC, 0);
     housingGroup.add(feedShell);
 
     const feedFluidMat = new THREE.MeshBasicMaterial({
@@ -342,65 +362,81 @@ export default {
       opacity: 0.22,
       depthWrite: false,
     });
-    const feedFluid = new THREE.Mesh(
-      new THREE.BoxGeometry(SW - 0.04, feedH - 0.03, SD - 0.04),
-      feedFluidMat,
-    );
-    feedFluid.position.set(SXC, feedYC, 0);
-    feedFluid.renderOrder = 1;
+    const feedFluid = new THREE.Mesh(new THREE.BoxGeometry(feedW - 0.03, CELL_H - 0.04, CELL_D - 0.04), feedFluidMat);
+    feedFluid.position.set(feedXC, CELL_YC, 0);
+    feedFluid.renderOrder = 2;
     flowGroup.add(feedFluid);
 
-    // Feed inlet (left) & retentate outlet (right)
-    const feedInCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-2.72, feedYC, 0),
-      new THREE.Vector3(SX0 - 0.25, feedYC, 0),
-      new THREE.Vector3(SX0 + 0.08, feedYC, 0),
+    // Feed supply rises past flow meter above solar lamp into top of feed channel
+    const feedSupplyCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(FEED_METER_X, feedTank.topY - 0.15, 0),
+      new THREE.Vector3(FEED_METER_X, 2.49, 0),
+      new THREE.Vector3(FEED_METER_X, 3.21, 0),
+      new THREE.Vector3(FEED_METER_X, 4.52, 0),
+      new THREE.Vector3(-2.80, 4.58, 0),
+      new THREE.Vector3(feedXC, 4.46, 0),
+      new THREE.Vector3(feedXC, 4.24, 0),
     ]);
-    root.add(part(new THREE.TubeGeometry(feedInCurve, 20, 0.085, 16), M.glass, { edges: false, outline: false }));
-    root.add(ghostRings(feedInCurve, 0.085, 3));
+    root.add(part(new THREE.TubeGeometry(feedSupplyCurve, 44, 0.068, 14), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(feedSupplyCurve, 0.068, 6));
 
-    const retOutCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(SX1 - 0.08, feedYC, 0),
-      new THREE.Vector3(SX1 + 0.25, feedYC, 0),
-      new THREE.Vector3(2.38, feedYC, 0),
+    // Retentate returns underneath solar lamp back into feed reservoir
+    const feedReturnCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(feedXC, 2.22, -0.08),
+      new THREE.Vector3(feedXC, 1.92, -0.08),
+      new THREE.Vector3(-2.65, 1.84, -0.08),
+      new THREE.Vector3(FEED_TANK_X + 0.52, 1.56, -0.04),
+      new THREE.Vector3(FEED_TANK_X + 0.48, feedTank.topY - 0.15, 0),
     ]);
-    root.add(part(new THREE.TubeGeometry(retOutCurve, 20, 0.085, 16), M.glass, { edges: false, outline: false }));
-    root.add(ghostRings(retOutCurve, 0.085, 3));
+    root.add(part(new THREE.TubeGeometry(feedReturnCurve, 36, 0.068, 14), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(feedReturnCurve, 0.068, 5));
 
     const feedStream = stream([
-      new THREE.Vector3(-2.65, feedYC, 0.14),
-      new THREE.Vector3(-1.40, feedYC + 0.06, 0.22),
-      new THREE.Vector3(-0.20, feedYC - 0.06, 0.22),
-      new THREE.Vector3(1.00, feedYC + 0.04, 0.20),
-      new THREE.Vector3(2.32, feedYC, 0.14),
-    ], C.vap, { parent: flowGroup, count: 40, size: 6.0 });
+      new THREE.Vector3(FEED_METER_X, 1.45, 0.04),
+      new THREE.Vector3(FEED_METER_X, 2.85, 0.04),
+      new THREE.Vector3(FEED_METER_X, 4.50, 0.04),
+      new THREE.Vector3(-2.80, 4.58, 0.04),
+      new THREE.Vector3(feedXC, 4.28, 0.12),
+      new THREE.Vector3(feedXC + 0.06, 3.55, 0.14),
+      new THREE.Vector3(feedXC - 0.05, 2.80, 0.14),
+      new THREE.Vector3(feedXC, 2.20, 0.06),
+      new THREE.Vector3(-2.65, 1.84, -0.04),
+      new THREE.Vector3(FEED_TANK_X + 0.48, 1.35, 0),
+    ], C.vap, { parent: flowGroup, count: 44, size: 5.5 });
 
-    // Rejected salt ions bouncing above the photothermal coating
-    const saltIons = [-1.45, -0.75, -0.05, 0.65, 1.32].map((sx, idx) => {
-      const ion = part(new THREE.SphereGeometry(0.048, 14, 10), M.ceramic, { outline: false });
-      ion.position.set(sx, FEED_Y0 + 0.18, 0.42);
+    const saltIons = [2.42, 2.88, 3.34, 3.80].map((y0, idx) => {
+      const ion = part(new THREE.SphereGeometry(0.044, 12, 10), M.ceramic, { outline: false });
+      ion.position.set(feedXC + 0.08, y0, 0.30);
       flowGroup.add(ion);
-      return { mesh: ion, x0: sx, phase: idx * 0.2 };
+      return { mesh: ion, y0, phase: idx * 0.25 };
     });
 
-    /* ---------- Photothermal Absorber Layer (localized interfacial heating) ---------- */
-    const absH = ABS_Y1 - ABS_Y0;
-    const absYC = (ABS_Y0 + ABS_Y1) / 2;
+    /* ---------- Vertical Photothermal Absorber Coating + PVDF Porous Membrane ---------- */
+    const absW = ABS_X1 - ABS_X0;
+    const absXC = (ABS_X0 + ABS_X1) / 2;
+    const memW = MEM_X1 - MEM_X0;
+    const memXC = (MEM_X0 + MEM_X1) / 2;
     const absorberMat = toon('#8f98a7');
 
-    // Segmented coating matching the porous membrane beneath so pore openings remain unobstructed
-    const segBounds = [SX0];
-    PORE_XS.forEach((px) => segBounds.push(px - PORE_W / 2, px + PORE_W / 2));
-    segBounds.push(SX1);
+    const stripBounds = [CELL_Y0];
+    PORE_YS.forEach((py) => stripBounds.push(py - PORE_H / 2, py + PORE_H / 2));
+    stripBounds.push(CELL_Y1);
 
-    for (let k = 0; k < segBounds.length; k += 2) {
-      const xA = segBounds[k], xB = segBounds[k + 1], segW = xB - xA;
-      if (segW > 0.01) {
-        const ab = part(new THREE.BoxGeometry(segW, absH, SD - 0.04), absorberMat);
-        ab.position.set((xA + xB) / 2, absYC, 0);
+    for (let k = 0; k < stripBounds.length; k += 2) {
+      const yA = stripBounds[k], yB = stripBounds[k + 1], hStrip = yB - yA;
+      if (hStrip > 0.005) {
+        const ab = part(new THREE.BoxGeometry(absW, hStrip, CELL_D - 0.04), absorberMat);
+        ab.position.set(absXC, (yA + yB) / 2, 0);
         root.add(ab);
+
+        const blk = part(new THREE.BoxGeometry(memW, hStrip, CELL_D - 0.04), M.ceramic);
+        blk.position.set(memXC, (yA + yB) / 2, 0);
+        root.add(blk);
       }
     }
+    const memBack = part(new THREE.BoxGeometry(memW - 0.03, CELL_H - 0.04, 0.30), M.alloy, { outline: false });
+    memBack.position.set(memXC, CELL_YC, -0.46);
+    root.add(memBack);
 
     const localizedGlowMat = new THREE.MeshBasicMaterial({
       color: 0xdc2626,
@@ -408,112 +444,154 @@ export default {
       opacity: 0.24,
       depthWrite: false,
     });
-    const localizedGlow = new THREE.Mesh(new THREE.BoxGeometry(SW - 0.04, 0.08, SD - 0.04), localizedGlowMat);
-    localizedGlow.position.set(SXC, ABS_Y1 + 0.01, 0);
+    const localizedGlow = new THREE.Mesh(new THREE.BoxGeometry(0.07, CELL_H - 0.06, CELL_D - 0.06), localizedGlowMat);
+    localizedGlow.position.set(ABS_X0, CELL_YC, 0);
     localizedGlow.renderOrder = 3;
     heatGroup.add(localizedGlow);
 
-    // Localized interfacial heat arrows pointing into evaporation menisci
     const heatMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.85 });
-    const heatArrows = PORE_XS.map((px) => {
+    const heatArrows = PORE_YS.map((py) => {
       const g = new THREE.Group();
-      g.position.set(px, ABS_Y1 + 0.08, 0.78);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 10), heatMat);
-      shaft.position.y = 0.06;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.14, 12).rotateZ(Math.PI), heatMat);
-      tip.position.y = -0.10;
+      g.position.set(ABS_X0 - 0.08, py, 0.66);
+      const shaft = new THREE.Mesh(xCyl(0.016, 0.22, 10), heatMat);
+      shaft.position.x = -0.05;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.12, 12).rotateZ(-Math.PI / 2), heatMat);
+      tip.position.x = 0.09;
       g.add(shaft, tip);
       heatGroup.add(g);
       return g;
     });
 
-    /* ---------- Hydrophobic Microporous PVDF Support (6 vertical cutaway pores) ---------- */
-    const memH = MEM_Y1 - MEM_Y0;
-    const memYC = (MEM_Y0 + MEM_Y1) / 2;
-    for (let k = 0; k < segBounds.length; k += 2) {
-      const xA = segBounds[k], xB = segBounds[k + 1], segW = xB - xA;
-      if (segW > 0.01) {
-        const blk = part(new THREE.BoxGeometry(segW, memH, SD - 0.04), M.ceramic);
-        blk.position.set((xA + xB) / 2, memYC, 0);
-        root.add(blk);
-      }
-    }
-    const memBack = part(new THREE.BoxGeometry(SW - 0.04, memH - 0.02, 0.42), M.alloy, { outline: false });
-    memBack.position.set(SXC, memYC, -0.54);
-    root.add(memBack);
-
-    const vapourStreams = PORE_XS.map((px) => {
+    const vapourStreams = PORE_YS.map((py) => {
       const men = new THREE.Mesh(
-        new THREE.SphereGeometry(0.058, 14, 10, 0, Math.PI, 0, Math.PI),
+        new THREE.SphereGeometry(0.048, 12, 10, 0, Math.PI, 0, Math.PI),
         M.glass,
       );
-      men.rotation.x = Math.PI / 2;
-      men.scale.set(1.0, 2.2, 0.75);
-      men.position.set(px, MEM_Y1, 0.56);
+      men.rotation.y = Math.PI / 2;
+      men.scale.set(0.75, 1.0, 2.0);
+      men.position.set(ABS_X0 - 0.01, py, 0.44);
       flowGroup.add(men);
 
       return stream([
-        new THREE.Vector3(px, MEM_Y1 - 0.01, 0.44),
-        new THREE.Vector3(px, memYC, 0.44),
-        new THREE.Vector3(px, MEM_Y0 + 0.01, 0.44),
-      ], C.evap, { parent: flowGroup, count: 10, size: 5.5 });
+        new THREE.Vector3(MEM_X0 + 0.01, py, 0.36),
+        new THREE.Vector3(memXC, py, 0.36),
+        new THREE.Vector3(MEM_X1 - 0.01, py, 0.36),
+      ], C.evap, { parent: flowGroup, count: 9, size: 5.0 });
     });
 
-    /* ---------- Permeate Condensation Channel & Copper Cooling Base ---------- */
-    const permH = PERM_Y1 - PERM_Y0;
-    const permYC = (PERM_Y0 + PERM_Y1) / 2;
-    const permShell = ghost(new THREE.BoxGeometry(SW, permH, SD));
-    permShell.position.set(SXC, permYC, 0);
-    housingGroup.add(permShell);
+    /* ---------- Permeate Gap, Copper Cooling Plate & Counter-Current Coolant Loop ---------- */
+    const gapW = GAP_X1 - GAP_X0;
+    const gapXC = (GAP_X0 + GAP_X1) / 2;
+    const gapShell = ghost(new THREE.BoxGeometry(gapW, CELL_H, CELL_D));
+    gapShell.position.set(gapXC, CELL_YC, 0);
+    housingGroup.add(gapShell);
 
-    const permFluidMat = new THREE.MeshBasicMaterial({
+    const gapFluidMat = new THREE.MeshBasicMaterial({
       color: C_VAP.clone(),
       transparent: true,
-      opacity: 0.30,
+      opacity: 0.28,
       depthWrite: false,
     });
-    const permFluid = new THREE.Mesh(
-      new THREE.BoxGeometry(SW - 0.04, permH - 0.03, SD - 0.04),
-      permFluidMat,
-    );
-    permFluid.position.set(SXC, permYC, 0);
-    permFluid.renderOrder = 2;
-    flowGroup.add(permFluid);
+    const gapFluid = new THREE.Mesh(new THREE.BoxGeometry(gapW - 0.03, CELL_H - 0.04, CELL_D - 0.04), gapFluidMat);
+    gapFluid.position.set(gapXC, CELL_YC, 0);
+    gapFluid.renderOrder = 2;
+    flowGroup.add(gapFluid);
 
-    const coolPlate = part(new THREE.BoxGeometry(SW + 0.16, COOL_Y1 - COOL_Y0, SD + 0.12), M.copper);
-    coolPlate.position.set(SXC, (COOL_Y0 + COOL_Y1) / 2, 0);
-    root.add(coolPlate);
+    const gapStream = stream([
+      new THREE.Vector3(gapXC - 0.05, CELL_Y0 + 0.20, 0.20),
+      new THREE.Vector3(gapXC + 0.04, CELL_YC, 0.22),
+      new THREE.Vector3(gapXC, CELL_Y1 + 0.14, 0.08),
+    ], C.vap, { parent: flowGroup, count: 22, size: 5.0 });
 
-    for (let f = -2; f <= 2; f++) {
-      const fin = part(new THREE.BoxGeometry(0.10, 0.14, SD - 0.16), M.copper, { outline: false });
-      fin.position.set(SXC + f * 0.68, COOL_Y0 - 0.07, 0);
-      root.add(fin);
-    }
+    const plateW = PLATE_X1 - PLATE_X0;
+    const plateXC = (PLATE_X0 + PLATE_X1) / 2;
+    const copperPlate = part(new THREE.BoxGeometry(plateW, CELL_H + 0.08, CELL_D + 0.08), M.copper);
+    copperPlate.position.set(plateXC, CELL_YC, 0);
+    root.add(copperPlate);
+
+    const coolW = COOL_X1 - COOL_X0;
+    const coolXC = (COOL_X0 + COOL_X1) / 2;
+    const coolShell = ghost(new THREE.BoxGeometry(coolW, CELL_H, CELL_D));
+    coolShell.position.set(coolXC, CELL_YC, 0);
+    housingGroup.add(coolShell);
+
+    const coolFluidMat = new THREE.MeshBasicMaterial({
+      color: 0x5698eb,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const coolFluid = new THREE.Mesh(new THREE.BoxGeometry(coolW - 0.03, CELL_H - 0.04, CELL_D - 0.04), coolFluidMat);
+    coolFluid.position.set(coolXC, CELL_YC, 0);
+    coolFluid.renderOrder = 2;
+    flowGroup.add(coolFluid);
+
+    const coolSupplyCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(COOL_TANK_X - 0.48, coolTank.topY - 0.15, 0),
+      new THREE.Vector3(COOL_TANK_X - 0.52, 1.56, -0.06),
+      new THREE.Vector3(2.35, 1.80, -0.10),
+      new THREE.Vector3(coolXC, 1.88, -0.10),
+      new THREE.Vector3(coolXC, 2.22, -0.08),
+    ]);
+    root.add(part(new THREE.TubeGeometry(coolSupplyCurve, 36, 0.068, 14), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(coolSupplyCurve, 0.068, 5));
+
+    const coolReturnCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(coolXC, 4.24, -0.06),
+      new THREE.Vector3(coolXC, 4.46, -0.06),
+      new THREE.Vector3(2.50, 4.52, -0.04),
+      new THREE.Vector3(COOL_METER_X, 4.48, 0),
+      new THREE.Vector3(COOL_METER_X, 3.21, 0),
+      new THREE.Vector3(COOL_METER_X, 2.49, 0),
+      new THREE.Vector3(COOL_METER_X, coolTank.topY - 0.15, 0),
+    ]);
+    root.add(part(new THREE.TubeGeometry(coolReturnCurve, 44, 0.068, 14), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(coolReturnCurve, 0.068, 6));
+
+    const coolantStream = stream([
+      new THREE.Vector3(COOL_TANK_X - 0.48, 1.35, 0),
+      new THREE.Vector3(2.35, 1.80, -0.06),
+      new THREE.Vector3(coolXC, 2.22, 0.08),
+      new THREE.Vector3(coolXC - 0.08, 2.95, 0.14),
+      new THREE.Vector3(coolXC + 0.06, 3.70, 0.14),
+      new THREE.Vector3(coolXC, 4.35, 0.04),
+      new THREE.Vector3(2.50, 4.52, 0.04),
+      new THREE.Vector3(COOL_METER_X, 4.46, 0.04),
+      new THREE.Vector3(COOL_METER_X, 2.85, 0.04),
+      new THREE.Vector3(COOL_METER_X, 1.45, 0.04),
+    ], '#0f52ba', { parent: flowGroup, count: 44, size: 5.5 });
+
+    /* ---------- Permeate Overflow Outlet arching around module into DAQ Beaker ---------- */
+    const weirCollar = part(new THREE.CylinderGeometry(0.11, 0.14, 0.20, 20), M.steel);
+    weirCollar.position.set(gapXC, CELL_Y1 + 0.14, 0);
+    root.add(weirCollar);
 
     const outCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(SX1 - 0.05, permYC, 0),
-      new THREE.Vector3(2.20, 1.38, 0.06),
-      new THREE.Vector3(2.70, 2.38, 0.08),
+      new THREE.Vector3(gapXC, CELL_Y1 + 0.20, 0),
+      new THREE.Vector3(gapXC + 0.35, 4.66, 0.08),
+      new THREE.Vector3(1.56, 4.44, 0.14),
+      new THREE.Vector3(1.62, 2.88, 0.16),
+      new THREE.Vector3(1.38, 1.82, 0.14),
+      new THREE.Vector3(daq.anchors.dropTop.x + 0.14, 1.70, 0.08),
       daq.anchors.dropTop.clone(),
     ]);
-    root.add(part(new THREE.TubeGeometry(outCurve, 44, 0.07, 16), M.glass, { edges: false, outline: false }));
-    root.add(ghostRings(outCurve, 0.07, 5));
+    root.add(part(new THREE.TubeGeometry(outCurve, 56, 0.058, 14), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(outCurve, 0.058, 7));
 
-    const permeateStream = stream([
-      new THREE.Vector3(SX0 + 0.30, permYC + 0.12, 0.22),
-      new THREE.Vector3(SXC, permYC, 0.22),
-      ...outCurve.getPoints(14),
-      new THREE.Vector3(daq.anchors.dropTop.x, 1.72, 0),
-    ], C.vap, { parent: flowGroup, count: 38, size: 5.5 });
+    const permeateStream = stream(
+      outCurve.getPoints(18).concat([new THREE.Vector3(daq.anchors.dropTop.x, 1.05, 0.06)]),
+      C.vap,
+      { parent: flowGroup, count: 30, size: 5.0 },
+    );
 
-    /* ---------- Tracked water-vapour parcel & interfacial evaporation pulse ---------- */
+    /* ---------- Tracked water parcel & interfacial evaporation pulse ---------- */
     const parcelMat = toon(C.solar);
-    const parcel = new THREE.Mesh(new THREE.SphereGeometry(0.082, 18, 14), parcelMat);
+    const parcel = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), parcelMat);
     const parcelEdge = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(
-        Array.from({ length: 24 }, (_, k) => {
-          const a = (k / 24) * Math.PI * 2;
-          return new THREE.Vector3(Math.cos(a) * 0.108, Math.sin(a) * 0.108, 0);
+        Array.from({ length: 20 }, (_, k) => {
+          const a = (k / 20) * Math.PI * 2;
+          return new THREE.Vector3(Math.cos(a) * 0.10, Math.sin(a) * 0.10, 0);
         }),
       ),
       lineMat,
@@ -523,8 +601,9 @@ export default {
     flowGroup.add(parcel);
 
     const pulseMat = new THREE.LineBasicMaterial({ color: 0xd97706, transparent: true, opacity: 0 });
-    const evapPulse = inkRing(0.14, 0, pulseMat, 32);
-    evapPulse.position.set(TRACK_PORE_X, ABS_Y1, 0.44);
+    const evapPulse = inkRing(0.13, 0, pulseMat, 28);
+    evapPulse.rotation.z = Math.PI / 2;
+    evapPulse.position.set(ABS_X0 - 0.02, TRACK_PORE_Y, 0.36);
     flowGroup.add(evapPulse);
 
     /* ---------- pose(theta, dt, state) ---------- */
@@ -556,63 +635,62 @@ export default {
 
       const adv = Math.max(0, step) / 360;
       const fluxBoost = 0.60 + met.flux / 4.0;
-      feedStream.advance(adv * 0.65);
+      feedStream.advance(adv * 0.58);
+      coolantStream.advance(adv * 0.58);
+      gapStream.advance(adv * 0.48 * fluxBoost);
       permeateStream.advance(adv * 0.72 * fluxBoost);
       solarStreams.forEach((ss, idx) => ss.advance(adv * (0.9 + idx * 0.08) * (0.65 + uS * 0.85)));
       vapourStreams.forEach((vs, idx) => vs.advance(adv * (0.85 + idx * 0.04) * fluxBoost));
 
       const vis = clamp01(0.55 + 0.42 * fluxBoost);
       feedStream.mat.opacity = vis;
+      coolantStream.mat.opacity = vis;
+      gapStream.mat.opacity = vis;
       permeateStream.mat.opacity = vis;
       vapourStreams.forEach((vs) => { vs.mat.opacity = vis; });
       solarStreams.forEach((ss) => { ss.mat.opacity = clamp01(0.45 + 0.55 * uS); });
 
-      // Localized heating visualization
       beamMats.forEach((bm) => { bm.opacity = 0.08 + 0.24 * uS; });
       lampStripMat.opacity = 0.38 + 0.58 * uS;
       absorberMat.color.copy(tmpColor.copy(C_ABS_BASE).lerp(C_ABS_HOT, 0.2 + 0.8 * uS));
       localizedGlowMat.opacity = 0.14 + 0.36 * uS;
-      feedFluidMat.color.copy(tmpColor.copy(C_FEED_COOL).lerp(C_FEED_WARM, 0.12 + 0.25 * uS));
-      heatArrows.forEach((ar) => { ar.scale.set(1, 0.75 + 0.45 * uS, 1); });
+      feedFluidMat.color.copy(tmpColor.copy(C_FEED_COOL).lerp(C_FEED_WARM, 0.12 + 0.20 * uS));
+      heatArrows.forEach((ar) => { ar.scale.set(0.75 + 0.40 * uS, 1, 1); });
       heatMat.opacity = 0.45 + 0.48 * uS;
 
-      // Rejected salt ions near photothermal coating
+      feedMeter.setFlow(0.52);
+      coolMeter.setFlow(0.62);
+
       saltIons.forEach((ion) => {
         const cyc = mod(theta * 0.008 + ion.phase, 1);
-        const bounce = Math.sin(cyc * Math.PI);
-        ion.mesh.position.x = SX0 + 0.35 + ((ion.x0 - SX0 + cyc * 0.55) % (SW - 0.70));
-        ion.mesh.position.y = ABS_Y1 + 0.07 + 0.38 * Math.pow(bounce, 1.3);
+        const approach = Math.sin(cyc * Math.PI);
+        ion.mesh.position.x = feedXC + 0.10 - 0.32 * Math.pow(approach, 1.4);
+        ion.mesh.position.y = CELL_Y1 - 0.25 - ((CELL_Y1 - ion.y0 + cyc * 0.45) % (CELL_H - 0.50));
       });
 
       const tds = calcTds(suns, theta);
       daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS);
 
-      // Tracked parcel across 4 PMD phases
       if (phi < b[1]) {
         const k = clamp01(phi / Math.max(1, b[1]));
-        parcel.position.set(TRACK_PORE_X, 3.85 - (3.85 - ABS_Y1) * k, 0.44);
+        parcel.position.set(-2.40 + (ABS_X0 - (-2.40)) * k, TRACK_PORE_Y, 0.36);
         parcelMat.color.copy(C_SOLAR);
         pulseMat.opacity = 0;
       } else if (phi < b[2]) {
         const k = clamp01((phi - b[1]) / Math.max(1, b[2] - b[1]));
-        parcel.position.set(TRACK_PORE_X + 0.04 * Math.sin(k * Math.PI), ABS_Y1 - 0.10 * k, 0.44);
+        parcel.position.set(ABS_X0 + (MEM_X0 - ABS_X0) * k, TRACK_PORE_Y + 0.03 * Math.sin(k * Math.PI), 0.36);
         parcelMat.color.copy(C_EVAP);
-        evapPulse.scale.setScalar(0.6 + 1.5 * k);
-        pulseMat.opacity = (1 - k) * 0.85;
+        evapPulse.scale.setScalar(0.5 + 1.5 * k);
+        pulseMat.opacity = (1 - k) * 0.82;
       } else if (phi < b[3]) {
         const k = clamp01((phi - b[2]) / Math.max(1, b[3] - b[2]));
-        parcel.position.set(TRACK_PORE_X, MEM_Y1 - memH * k, 0.44);
+        parcel.position.set(MEM_X0 + memW * k, TRACK_PORE_Y, 0.36);
         parcelMat.color.copy(C_VAP);
         pulseMat.opacity = 0;
       } else {
         const k = clamp01((phi - b[3]) / Math.max(1, 360 - b[3]));
-        if (k < 0.35) {
-          const t = k / 0.35;
-          parcel.position.set(TRACK_PORE_X + (SX1 - 0.05 - TRACK_PORE_X) * t, permYC, 0.44 * (1 - t));
-        } else {
-          outCurve.getPointAt((k - 0.35) / 0.65, pVec);
-          parcel.position.copy(pVec);
-        }
+        outCurve.getPointAt(k, pVec);
+        parcel.position.copy(pVec);
         parcelMat.color.copy(tmpColor.copy(C_VAP).lerp(C_OUT, 0.35));
         pulseMat.opacity = 0;
       }
@@ -628,15 +706,15 @@ export default {
         if (key === 'heat') heatGroup.visible = on;
       },
       callouts: [
-        { n: 1, name: 'Solar rays', at: (v) => v.set(-1.00, 3.65, 0.35) },
-        { n: 2, name: 'Quartz optical window', at: (v) => v.set(-1.55, winYC, SD / 2) },
-        { n: 3, name: 'Ambient brine inlet', at: (v) => v.set(-2.45, feedYC, 0.12) },
-        { n: 4, name: 'Photothermal coating', at: (v) => v.set(-0.70, absYC, SD / 2) },
-        { n: 5, name: 'Hydrophobic membrane', at: (v) => v.set(-1.30, memYC, SD / 2) },
-        { n: 6, name: 'Vapour pores', at: (v) => v.set(TRACK_PORE_X, memYC, SD / 2) },
-        { n: 7, name: 'Permeate channel', at: (v) => v.set(0.50, permYC, SD / 2) },
-        { n: 8, name: 'Copper cooling base', at: (v) => v.set(-0.20, (COOL_Y0 + COOL_Y1) / 2, SD / 2) },
-        { n: 9, name: 'Permeate outlet tube', at: (v) => outCurve.getPointAt(0.55, v) },
+        { n: 1, name: 'Ambient feed tank', at: (v) => v.set(FEED_TANK_X, 0.72, 0.56) },
+        { n: 2, name: 'Feed flow meter', at: (v) => v.set(FEED_METER_X, 2.85, 0.12) },
+        { n: 3, name: 'Solar simulator rays', at: (v) => v.set(-2.25, 3.65, 0.32) },
+        { n: 4, name: 'Quartz optical window', at: (v) => v.set(winXC, 4.18, 0.58) },
+        { n: 5, name: 'Photothermal coating', at: (v) => v.set(absXC, 3.65, 0.62) },
+        { n: 6, name: 'Hydrophobic membrane', at: (v) => v.set(memXC, 2.85, 0.62) },
+        { n: 7, name: 'Permeate outlet', at: (v) => outCurve.getPointAt(0.28, v) },
+        { n: 8, name: 'Coolant flow meter', at: (v) => v.set(COOL_METER_X, 2.85, 0.12) },
+        { n: 9, name: 'Coolant reservoir', at: (v) => v.set(COOL_TANK_X, 0.72, 0.56) },
         { n: 10, name: 'TDS probe', at: (v) => v.copy(daq.anchors.probe) },
         { n: 11, name: 'Weighing platform', at: (v) => v.copy(daq.anchors.balance) },
         { n: 12, name: 'Monitoring display', at: (v) => v.copy(daq.anchors.monitor) },
