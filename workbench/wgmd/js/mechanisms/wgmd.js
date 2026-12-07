@@ -5,6 +5,7 @@
    Closed-form kinematics of theta only; collected volume lives in state.mech.
    ========================================================================= */
 import { HUES, mod, clamp01, smooth, D2R } from '../kit.js';
+import { buildPermeateDaq } from '../daq.js';
 
 // ---------- thermodynamic & mass-transfer model ----------
 const TC = 20;                    // cold coolant bulk temperature (deg C)
@@ -65,10 +66,15 @@ const COOL_X0 = 0.30, COOL_X1 = 1.14;
 const PORE_YS = [0.88, 1.35, 1.82, 2.29, 2.76, 3.23];
 const PORE_H = 0.11;
 const TRACK_PORE_Y = PORE_YS[2];
-const FLASK_X = 3.45;
-const FLASK_R = 0.52;
-const FLASK_Y0 = 0.16;
-const FLASK_H = 2.25;
+const FLASK_X = 3.15;
+const MON_X = 4.95;
+const FLASK_R = 0.48;
+const FLASK_H = 2.02;
+const FEED_TDS = 35000;
+
+function calcTds(tf, theta) {
+  return Math.max(0.5, 3.6 + 0.032 * (tf - 45) + 0.15 * Math.sin(theta * D2R * 2));
+}
 
 const C = { evap: HUES.red, vap: HUES.ochre, cond: HUES.blue, out: HUES.grey };
 
@@ -175,18 +181,18 @@ export default {
     { key: 'flow', label: 'Flow', on: true },
     { key: 'heat', label: 'Heat arrows', on: true },
   ],
-  actions: [{ label: 'Drain flask', run: (s) => { s.mech.draining = true; } }],
+  actions: [{ label: 'Tare & drain', run: (s) => { s.mech.draining = true; s.mech.resetDaq?.(); } }],
   view: {
-    target: [0.45, 2.05, 0],
-    dir: [1.5, 1.35, 5.8],
-    radius: 3.35,
-    radiusFigure: 3.65,
-    radiusCompact: 4.15,
-    minDist: 5.5,
-    maxDist: 36,
-    box: [[-2.8, 0, -1.0], [4.1, 4.35, 1.0]],
+    target: [1.35, 2.05, 0],
+    dir: [1.4, 1.4, 6.4],
+    radius: 4.15,
+    radiusFigure: 4.35,
+    radiusCompact: 4.95,
+    minDist: 6,
+    maxDist: 42,
+    box: [[-2.8, 0, -1.0], [5.75, 4.35, 1.0]],
   },
-  compactCallouts: [1, 3, 5, 6, 10],
+  compactCallouts: [1, 3, 5, 9, 11, 12],
 
   build(kit, { state }) {
     const { THREE, part, ghost, ghostRings, toon, M, lineMat, ghostLine, xCyl, inkRing, stream, scene } = kit;
@@ -212,7 +218,7 @@ export default {
 
     /* ---------- ground line, baseplate, stand & clamping bolts ---------- */
     root.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.4, 0, 0), new THREE.Vector3(4.5, 0, 0)]),
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.3, 0, 0), new THREE.Vector3(6.0, 0, 0)]),
       lineMat,
     ));
 
@@ -234,9 +240,16 @@ export default {
     botFrameBar.position.set(-0.45, CELL_Y0 - 0.07, 0);
     housingGroup.add(botFrameBar);
 
-    const flaskPad = part(new THREE.CylinderGeometry(0.68, 0.72, 0.16, 40), M.steel);
-    flaskPad.position.set(FLASK_X, 0.08, 0);
-    root.add(flaskPad);
+    const daq = buildPermeateDaq(kit, {
+      flaskX: FLASK_X,
+      flaskR: FLASK_R,
+      flaskH: FLASK_H,
+      monX: MON_X,
+      collectMax: COLLECT_MAX,
+      liquidColor: C.cond,
+    });
+    root.add(daq.group);
+    state.mech.resetDaq = () => daq.resetHistory();
 
     // 4 tie-bolts clamping the stack
     [0.36, 3.74].forEach((by) => {
@@ -309,13 +322,13 @@ export default {
     root.add(feedFlangeOut);
 
     const feedStream = stream([
-      new THREE.Vector3(-2.72, 1.00, 0.08),
-      new THREE.Vector3(-2.12, 1.00, 0.08),
-      new THREE.Vector3(-1.72, 1.38, 0.18),
-      new THREE.Vector3(-1.32, 1.95, 0.18),
-      new THREE.Vector3(-1.68, 2.58, 0.14),
-      new THREE.Vector3(-1.95, 3.12, 0.08),
       new THREE.Vector3(-2.72, 3.15, 0.08),
+      new THREE.Vector3(-2.12, 3.12, 0.08),
+      new THREE.Vector3(-1.68, 2.58, 0.14),
+      new THREE.Vector3(-1.32, 1.95, 0.18),
+      new THREE.Vector3(-1.72, 1.38, 0.18),
+      new THREE.Vector3(-2.12, 1.00, 0.08),
+      new THREE.Vector3(-2.72, 1.00, 0.08),
     ], C.evap, { parent: flowGroup, count: 40, size: 6.5 });
 
     // Rejected salt ions bouncing back into the brine stream
@@ -497,16 +510,16 @@ export default {
     root.add(coolFlangeOut);
 
     const coolantStream = stream([
-      new THREE.Vector3(1.82, 3.15, 0.08),
-      new THREE.Vector3(1.22, 3.15, 0.08),
-      new THREE.Vector3(coolXC, 2.75, 0.18),
-      new THREE.Vector3(coolXC - 0.12, 2.10, 0.16),
-      new THREE.Vector3(coolXC + 0.08, 1.45, 0.14),
-      new THREE.Vector3(1.22, 1.00, 0.08),
       new THREE.Vector3(1.82, 1.00, 0.08),
+      new THREE.Vector3(1.22, 1.00, 0.08),
+      new THREE.Vector3(coolXC + 0.08, 1.45, 0.14),
+      new THREE.Vector3(coolXC - 0.12, 2.10, 0.16),
+      new THREE.Vector3(coolXC, 2.75, 0.18),
+      new THREE.Vector3(1.22, 3.15, 0.08),
+      new THREE.Vector3(1.82, 3.15, 0.08),
     ], '#0f52ba', { parent: flowGroup, count: 38, size: 6.0 });
 
-    /* ---------- Overflow weir, arched tube & graduated distillate cylinder ---------- */
+    /* ---------- Overflow weir & arched tube to balance beaker ---------- */
     const weirCollar = part(new THREE.CylinderGeometry(0.13, 0.16, 0.24, 24), M.steel);
     weirCollar.position.set(gapXC, CELL_Y1 + 0.18, 0);
     root.add(weirCollar);
@@ -514,62 +527,18 @@ export default {
     const overflowCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(gapXC, CELL_Y1 + 0.26, 0),
       new THREE.Vector3(-0.22, 4.02, 0.06),
-      new THREE.Vector3(1.45, 4.18, 0.15),
-      new THREE.Vector3(2.90, 3.62, 0.08),
-      new THREE.Vector3(FLASK_X, 2.56, 0),
+      new THREE.Vector3(1.42, 4.16, 0.14),
+      new THREE.Vector3(2.65, 3.55, 0.08),
+      daq.anchors.dropTop.clone(),
     ]);
-    root.add(part(new THREE.TubeGeometry(overflowCurve, 48, 0.072, 16), M.glass, { edges: false, outline: false }));
-    root.add(ghostRings(overflowCurve, 0.072, 6));
+    root.add(part(new THREE.TubeGeometry(overflowCurve, 48, 0.070, 16), M.glass, { edges: false, outline: false }));
+    root.add(ghostRings(overflowCurve, 0.070, 6));
 
     const overflowStream = stream(
-      overflowCurve.getPoints(16).concat([new THREE.Vector3(FLASK_X, 1.95, 0)]),
+      overflowCurve.getPoints(16).concat([new THREE.Vector3(daq.anchors.dropTop.x, 1.80, 0)]),
       C.cond,
       { parent: flowGroup, count: 32, size: 5.5 },
     );
-
-    const flaskGlass = part(new THREE.CylinderGeometry(FLASK_R, FLASK_R, FLASK_H, 40, 1, true), M.glass, { edges: false, outline: false });
-    flaskGlass.position.set(FLASK_X, FLASK_Y0 + FLASK_H / 2, 0);
-    root.add(flaskGlass);
-
-    const flaskGhost = ghost(new THREE.CylinderGeometry(FLASK_R + 0.005, FLASK_R + 0.005, FLASK_H, 40, 1, true));
-    flaskGhost.position.copy(flaskGlass.position);
-    root.add(flaskGhost);
-
-    [FLASK_Y0, FLASK_Y0 + FLASK_H].forEach((y) => {
-      const r = inkRing(FLASK_R + 0.006, y, lineMat, 48);
-      r.position.x = FLASK_X;
-      root.add(r);
-    });
-
-    // Graduation marks on the front of the cylinder
-    const gradPts = [];
-    for (let m = 1; m <= 9; m++) {
-      const gy = FLASK_Y0 + (m / 10) * (FLASK_H - 0.15);
-      const halfSpan = m % 2 === 0 ? 0.12 : 0.07;
-      gradPts.push(
-        new THREE.Vector3(FLASK_X - halfSpan, gy, FLASK_R + 0.01),
-        new THREE.Vector3(FLASK_X + halfSpan, gy, FLASK_R + 0.01),
-      );
-    }
-    root.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gradPts), lineMat));
-
-    const distillateMat = new THREE.MeshBasicMaterial({
-      color: C_COND.clone(),
-      transparent: true,
-      opacity: 0.46,
-      depthWrite: false,
-    });
-    const distillateCol = new THREE.Mesh(
-      new THREE.CylinderGeometry(FLASK_R - 0.02, FLASK_R - 0.02, 1, 36).translate(0, 0.5, 0),
-      distillateMat,
-    );
-    distillateCol.position.set(FLASK_X, FLASK_Y0 + 0.01, 0);
-    distillateCol.renderOrder = 3;
-    root.add(distillateCol);
-
-    const meniscusRing = inkRing(FLASK_R - 0.02, 0, lineMat, 40);
-    meniscusRing.position.x = FLASK_X;
-    root.add(meniscusRing);
 
     /* ---------- Tracked water-vapour parcel marker & condensation pulse ---------- */
     const parcelMat = toon(C.evap);
@@ -617,6 +586,7 @@ export default {
         if (s.mech.collected <= 0.01) {
           s.mech.collected = 0;
           s.mech.draining = false;
+          daq.resetHistory();
         }
       }
 
@@ -645,26 +615,24 @@ export default {
       heatShaftMat.opacity = 0.48 + 0.45 * uT;
       heatTipMat.opacity = 0.48 + 0.45 * uT;
 
-      // Rejected salt ions oscillate near hot membrane face and bounce back
+      // Rejected salt ions descend near hot membrane face and bounce back
       saltIons.forEach((ion) => {
         const cyc = mod(theta * 0.008 + ion.phase, 1);
         const approach = Math.sin(cyc * Math.PI);
         ion.mesh.position.x = -1.62 + 0.40 * Math.pow(approach, 1.4);
-        ion.mesh.position.y = CELL_Y0 + 0.30 + ((ion.y0 - CELL_Y0 + cyc * 0.55) % (CELL_H - 0.65));
+        ion.mesh.position.y = CELL_Y1 - 0.30 - ((CELL_Y1 - ion.y0 + cyc * 0.55) % (CELL_H - 0.65));
       });
 
-      // Distillate flask liquid height
-      const colFrac = clamp01((s.mech.collected ?? COLLECT_START) / COLLECT_MAX);
-      const colH = Math.max(0.02, colFrac * (FLASK_H - 0.18));
-      distillateCol.scale.y = colH;
-      meniscusRing.position.y = FLASK_Y0 + 0.01 + colH;
+      // Live balance LCD + DAQ monitoring computer update
+      const tds = calcTds(tf, theta);
+      daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS);
 
-      // Tracked water parcel across all 4 WGMD phases
+      // Tracked water parcel across all 4 WGMD phases (top-down hot feed)
       if (phi < b[1]) {
         const k = clamp01(phi / Math.max(1, b[1]));
         parcel.position.set(
           -1.88 + 0.70 * smooth(0, 1, k),
-          1.12 + (TRACK_PORE_Y - 1.12) * k,
+          2.98 - (2.98 - TRACK_PORE_Y) * k,
           0.44,
         );
         parcelMat.color.copy(C_EVAP);
@@ -703,23 +671,28 @@ export default {
         if (key === 'heat') heatGroup.visible = on;
       },
       callouts: [
-        { n: 1, name: 'Hot feed inlet', at: (v) => v.set(-2.55, 1.00, 0.12) },
+        { n: 1, name: 'Hot feed inlet', at: (v) => v.set(-2.55, 3.15, 0.12) },
         { n: 2, name: 'Saline feed channel', at: (v) => v.set(-1.60, 2.35, 0.76) },
         { n: 3, name: 'Hydrophobic membrane', at: (v) => v.set(memXC, 3.45, 0.76) },
         { n: 4, name: 'Vapour pores', at: (v) => v.set(memXC, TRACK_PORE_Y, 0.76) },
         { n: 5, name: 'Stagnant water gap', at: (v) => v.set(gapXC, 2.40, 0.76) },
         { n: 6, name: 'Copper cooling plate', at: (v) => v.set(plateXC, 3.45, 0.82) },
         { n: 7, name: 'Cold coolant channel', at: (v) => v.set(coolXC, 1.95, 0.76) },
-        { n: 8, name: 'Coolant inlet', at: (v) => v.set(1.68, 3.15, 0.12) },
-        { n: 9, name: 'Overflow tube', at: (v) => overflowCurve.getPointAt(0.48, v) },
-        { n: 10, name: 'Distillate flask', at: (v) => v.set(FLASK_X, 1.35, FLASK_R) },
-        { n: 11, name: 'Retentate outlet', at: (v) => v.set(-2.55, 3.15, 0.12) },
-        { n: 12, name: 'Clamping bolts', at: (v) => v.set(-2.15, 3.74, 0.88) },
+        { n: 8, name: 'Gap permeate outlet', at: (v) => overflowCurve.getPointAt(0.45, v) },
+        { n: 9, name: 'TDS probe', at: (v) => v.copy(daq.anchors.probe) },
+        { n: 10, name: 'Distillate beaker', at: (v) => v.copy(daq.anchors.beaker) },
+        { n: 11, name: 'Weighing platform', at: (v) => v.copy(daq.anchors.balance) },
+        { n: 12, name: 'Monitoring display', at: (v) => v.copy(daq.anchors.monitor) },
       ],
       readouts: [
         { label: 'Feed / Coolant', value: ({ s }) => `${Math.round(feedTemp(s))} °C / ${TC} °C` },
-        { label: 'Vapour ΔP', value: ({ s }) => `${calcMetrics(feedTemp(s)).dpv.toFixed(1)} kPa` },
-        { label: 'Permeate flux', value: ({ s }) => ({ text: `${calcMetrics(feedTemp(s)).flux.toFixed(1)} LMH`, cls: 'on' }) },
+        {
+          label: 'Vapour ΔP / Flux',
+          value: ({ s }) => {
+            const m = calcMetrics(feedTemp(s));
+            return { text: `${m.dpv.toFixed(1)} kPa · ${m.flux.toFixed(1)} LMH`, cls: 'on' };
+          },
+        },
         {
           label: 'Thermal eff.',
           value: ({ s }) => {
@@ -728,8 +701,16 @@ export default {
           },
         },
         {
-          label: 'Collected',
-          value: ({ s }) => ({ text: `${(s.mech.collected ?? COLLECT_START).toFixed(0)} mL`, cls: (s.mech.collected ?? 0) >= 90 ? 'hot' : '' }),
+          label: 'Permeate weight',
+          value: ({ s }) => ({ text: `${(s.mech.collected ?? COLLECT_START).toFixed(1)} g`, cls: (s.mech.collected ?? 0) >= 90 ? 'hot' : '' }),
+        },
+        {
+          label: 'Permeate TDS',
+          value: ({ s }) => {
+            const tds = calcTds(feedTemp(s), s.theta);
+            const rej = (100 * (1 - tds / FEED_TDS)).toFixed(2);
+            return { text: `${tds.toFixed(1)} ppm (${rej}%)`, cls: 'on' };
+          },
         },
       ],
     };
