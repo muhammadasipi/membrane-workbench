@@ -1107,6 +1107,7 @@
   // ---- 7. Initial Boot ----
   const wgmdFrame = $("#wgmd-iframe");
   const mdWgmdBtn = $("#md-mod-wgmd");
+  const mdAgmdBtn = $("#md-mod-agmd");
   const mdPmdBtn = $("#md-mod-pmd");
   const wgmdFigBtn = $("#wgmd-mode-fig");
   const wgmdSheetBtn = $("#wgmd-mode-sheet");
@@ -1117,12 +1118,15 @@
   function updateMdFrame() {
     if (!wgmdFrame) return;
     const isSheet = activeMdLayout === "sheet";
-    const isPmd = activeMdMod === "pmd";
     wgmdFrame.classList.toggle("sheet-mode", isSheet);
-    mdWgmdBtn?.classList.toggle("btn-primary", !isPmd);
-    mdWgmdBtn?.classList.toggle("btn-ghost", isPmd);
-    mdPmdBtn?.classList.toggle("btn-primary", isPmd);
-    mdPmdBtn?.classList.toggle("btn-ghost", !isPmd);
+    [
+      [mdWgmdBtn, activeMdMod === "wgmd"],
+      [mdAgmdBtn, activeMdMod === "agmd"],
+      [mdPmdBtn, activeMdMod === "pmd"],
+    ].forEach(([btn, on]) => {
+      btn?.classList.toggle("btn-primary", on);
+      btn?.classList.toggle("btn-ghost", !on);
+    });
     wgmdFigBtn?.classList.toggle("btn-primary", !isSheet);
     wgmdFigBtn?.classList.toggle("btn-ghost", isSheet);
     wgmdSheetBtn?.classList.toggle("btn-primary", isSheet);
@@ -1132,6 +1136,7 @@
     if (mdOpenFull) mdOpenFull.setAttribute("href", `./wgmd/?m=${activeMdMod}&layout=sheet`);
   }
   mdWgmdBtn?.addEventListener("click", () => { activeMdMod = "wgmd"; updateMdFrame(); });
+  mdAgmdBtn?.addEventListener("click", () => { activeMdMod = "agmd"; updateMdFrame(); });
   mdPmdBtn?.addEventListener("click", () => { activeMdMod = "pmd"; updateMdFrame(); });
   wgmdFigBtn?.addEventListener("click", () => { activeMdLayout = "figure"; updateMdFrame(); });
   wgmdSheetBtn?.addEventListener("click", () => { activeMdLayout = "sheet"; updateMdFrame(); });

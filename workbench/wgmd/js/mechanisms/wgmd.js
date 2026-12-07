@@ -13,6 +13,7 @@ const AW_SEAWATER = 0.981;        // water activity for 3.5 wt% NaCl feed
 const COLLECT_START = 12;         // initial distillate in beaker (g)
 const COLLECT_MAX = 100;
 const FEED_TDS = 35000;
+const COOL_MAX_BAR = 2.00;
 
 function feedTemp(s) {
   return 45 + 40 * clamp01(s?.input ?? 0.5); // 45..85 deg C (default 65 deg C)
@@ -26,21 +27,23 @@ function calcMetrics(tf, s) {
   const qF = s?.params?.flowFeed ?? 0.8;
   const qC = s?.params?.flowCool ?? 1.0;
   const pBar = s?.params?.pressure ?? 0.4;
+  const pCool = s?.params?.pressureCool ?? 0.35;
   const dropFeed = 0.22 - 0.08 * clamp01((qF - 0.2) / 1.8);
-  const coolRise = 0.13 - 0.05 * clamp01((qC - 0.2) / 1.8);
+  const coolRise = 0.13 - 0.05 * clamp01((qC - 0.2) / 1.8) - 0.008 * clamp01((pCool - 0.1) / 2.4);
   const tfm = tf - dropFeed * (tf - TC);
-  const tplate = TC + coolRise * (tf - TC);
+  const tplate = TC + Math.max(0.03, coolRise) * (tf - TC);
   const tpm = tplate + 0.21 * (tf - TC);
   const dpv = Math.max(0, AW_SEAWATER * antoineKPa(tfm) - antoineKPa(tpm));
   const baseFlux = 1.05 * dpv;
   const gammaRatio = (72.74 - 0.154 * (tfm - 20)) / 72.74;
   const lep = 1.85 * Math.max(0.75, gammaRatio);
   const wetting = pBar > lep;
+  const coolHigh = pCool > COOL_MAX_BAR;
   const flux = wetting ? baseFlux + 4.5 * (pBar - lep) : baseFlux;
   const qVap = baseFlux * 0.65;
   const qCond = 0.42 * Math.max(1, tfm - tpm);
   const eta = qVap / (qVap + qCond);
-  return { tf, tfm, tpm, tplate, dpv, flux, eta, qF, qC, pBar, lep, wetting };
+  return { tf, tfm, tpm, tplate, dpv, flux, eta, qF, qC, pBar, pCool, lep, wetting, coolHigh };
 }
 
 function calcTds(tf, theta, s) {
@@ -109,6 +112,7 @@ export default {
     alt: 'Interactive 3D benchtop Water Gap Membrane Distillation setup with feed tank, coolant tank, flow meters, weighing balance, TDS probe, and computer monitor',
     siblings: [
       { id: 'wgmd', label: 'WGMD' },
+      { id: 'agmd', label: 'AGMD' },
       { id: 'pmd', label: 'Photothermal MD' },
     ],
     layout: 'sheet',
@@ -169,6 +173,7 @@ export default {
     { key: 'flowFeed', label: 'Feed flow meter', min: 0.2, max: 2.0, step: 0.05, value: 0.8, format: (v) => `${v.toFixed(2)} L/min` },
     { key: 'flowCool', label: 'Coolant flow meter', min: 0.2, max: 2.0, step: 0.05, value: 1.0, format: (v) => `${v.toFixed(2)} L/min` },
     { key: 'pressure', label: 'Feed water pressure', min: 0.1, max: 2.5, step: 0.05, value: 0.4, format: (v) => `${v.toFixed(2)} bar` },
+    { key: 'pressureCool', label: 'Coolant pressure', min: 0.1, max: 2.5, step: 0.05, value: 0.35, format: (v) => `${v.toFixed(2)} bar` },
   ],
   speeds: [4, 2, 1],
   speed: 2,
@@ -285,8 +290,9 @@ export default {
 
     const feedMeter = buildFlowMeter(kit, { x: FEED_METER_X, y: 2.85, bobColor: 0xdc2626 });
     const coolMeter = buildFlowMeter(kit, { x: COOL_METER_X, y: 2.85, bobColor: 0x0f52ba });
-    const pressSensor = buildPressureSensor(kit, { x: -2.45, y: 4.54, z: 0 });
-    root.add(feedMeter.group, coolMeter.group, pressSensor.group);
+    const pressSensor = buildPressureSensor(kit, { x: -2.45, y: 4.54, z: 0, mode: 'feed', tag: 'FEED' });
+    const coolPressSensor = buildPressureSensor(kit, { x: 2.50, y: 4.52, z: -0.04, mode: 'coolant', tag: 'COOL' });
+    root.add(feedMeter.group, coolMeter.group, pressSensor.group, coolPressSensor.group);
 
     const daq = buildPermeateDaq(kit, {
       flaskX: FLASK_X,
@@ -617,6 +623,7 @@ export default {
       feedMeter.setFlow((met.qF - 0.2) / 1.8);
       coolMeter.setFlow((met.qC - 0.2) / 1.8);
       pressSensor.setPressure(met.pBar, met.lep);
+      coolPressSensor.setPressure(met.pCool, COOL_MAX_BAR);
 
       saltIons.forEach((ion) => {
         const cyc = mod(theta * 0.008 + ion.phase, 1);
@@ -673,7 +680,7 @@ export default {
       callouts: [
         { n: 1, name: 'Heated feed tank', at: (v) => v.set(FEED_TANK_X, 0.72, 0.56) },
         { n: 2, name: 'Feed flow meter', at: (v) => v.set(FEED_METER_X, 2.85, 0.12) },
-        { n: 3, name: 'Pressure sensor', at: (v) => v.copy(pressSensor.anchor) },
+        { n: 3, name: 'Feed pressure', at: (v) => v.copy(pressSensor.anchor) },
         { n: 4, name: 'Hydrophobic membrane', at: (v) => v.set(memXC, 4.18, 0.62) },
         { n: 5, name: 'Stagnant water gap', at: (v) => v.set(gapXC, 3.25, 0.62) },
         { n: 6, name: 'Copper cooling plate', at: (v) => v.set(plateXC, 4.18, 0.66) },
@@ -683,15 +690,17 @@ export default {
         { n: 10, name: 'TDS probe', at: (v) => v.copy(daq.anchors.probe) },
         { n: 11, name: 'Weighing platform', at: (v) => v.copy(daq.anchors.balance) },
         { n: 12, name: 'Monitoring display', at: (v) => v.copy(daq.anchors.monitor) },
+        { n: 13, name: 'Coolant pressure', at: (v) => v.copy(coolPressSensor.anchor) },
       ],
       readouts: [
         { label: 'Feed / Coolant', value: ({ s }) => `${Math.round(feedTemp(s))} °C / ${TC} °C` },
         { label: 'Flow (Feed / Cool)', value: ({ s }) => `${(s.params.flowFeed ?? 0.8).toFixed(2)} / ${(s.params.flowCool ?? 1.0).toFixed(2)} L/m` },
         {
-          label: 'Pressure / LEP',
+          label: 'Press (F/C · LEP)',
           value: ({ s }) => {
             const m = calcMetrics(feedTemp(s), s);
-            return { text: `${m.pBar.toFixed(2)} / ${m.lep.toFixed(2)} bar${m.wetting ? ' WET!' : ''}`, cls: m.wetting ? 'hot' : '' };
+            const flag = m.wetting ? ' WET!' : m.coolHigh ? ' HI-P!' : '';
+            return { text: `${m.pBar.toFixed(2)}/${m.pCool.toFixed(2)} · ${m.lep.toFixed(2)} bar${flag}`, cls: m.wetting || m.coolHigh ? 'hot' : '' };
           },
         },
         {

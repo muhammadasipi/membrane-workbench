@@ -469,7 +469,10 @@ export function buildFlowMeter(kit, opts) {
 
 export function buildPressureSensor(kit, opts) {
   const { THREE, part, M } = kit;
-  const { x, y, z = 0, maxBar = 2.5 } = opts;
+  const { x, y, z = 0, maxBar = 2.5, mode = 'feed', tag = '' } = opts;
+  const isCool = mode === 'coolant';
+  const defaultLimit = isCool ? 2.0 : 1.85;
+  const initVal = isCool ? 0.35 : 0.40;
 
   const group = new THREE.Group();
 
@@ -502,14 +505,14 @@ export function buildPressureSensor(kit, opts) {
   group.add(face);
 
   let lastKey = '';
-  function setPressure(pBar, lepBar = 1.85) {
-    const key = `${pBar.toFixed(2)}|${lepBar.toFixed(2)}`;
+  function setPressure(pBar, limitBar = defaultLimit) {
+    const key = `${pBar.toFixed(2)}|${limitBar.toFixed(2)}`;
     if (key === lastKey) return;
     lastKey = key;
 
-    const wetting = pBar > lepBar;
-    const warn = pBar >= 0.85 * lepBar;
-    const statCol = wetting ? '#f87171' : warn ? '#fbbf24' : '#38bdf8';
+    const alert = pBar > limitBar;
+    const warn = pBar >= 0.85 * limitBar;
+    const statCol = alert ? (isCool ? '#f97316' : '#f87171') : warn ? '#fbbf24' : '#38bdf8';
 
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
@@ -519,18 +522,26 @@ export function buildPressureSensor(kit, opts) {
     // Base arc (0..maxBar) from 135 deg to 405 deg
     const aStart = Math.PI * 0.75;
     const aSpan = Math.PI * 1.50;
-    const lepAng = aStart + clamp01(lepBar / maxBar) * aSpan;
+    const limitAng = aStart + clamp01(limitBar / maxBar) * aSpan;
     ctx.lineWidth = 8;
     ctx.strokeStyle = '#334155';
     ctx.beginPath();
     ctx.arc(70, 70, 54, aStart, aStart + aSpan);
     ctx.stroke();
 
-    // Danger red arc above LEP
-    ctx.strokeStyle = '#dc2626';
+    // Limit zone arc (LEP for feed, max line limit for coolant)
+    ctx.strokeStyle = isCool ? '#f59e0b' : '#dc2626';
     ctx.beginPath();
-    ctx.arc(70, 70, 54, lepAng, aStart + aSpan);
+    ctx.arc(70, 70, 54, limitAng, aStart + aSpan);
     ctx.stroke();
+
+    if (tag) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tag, 70, 34);
+    }
 
     // Rotating pointer needle
     const pAng = aStart + clamp01(pBar / maxBar) * aSpan;
@@ -552,14 +563,14 @@ export function buildPressureSensor(kit, opts) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pBar.toFixed(2), 70, 102);
-    ctx.fillStyle = wetting ? '#fca5a5' : '#94a3b8';
+    ctx.fillStyle = alert ? (isCool ? '#fdba74' : '#fca5a5') : '#94a3b8';
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(wetting ? 'WET!' : 'bar', 70, 122);
+    ctx.fillText(alert ? (isCool ? 'HI-P!' : 'WET!') : 'bar', 70, 122);
 
     tex.needsUpdate = true;
   }
 
-  setPressure(0.40, 1.85);
+  setPressure(initVal, defaultLimit);
 
   return {
     group,
