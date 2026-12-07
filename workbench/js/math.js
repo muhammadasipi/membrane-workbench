@@ -1,5 +1,5 @@
 /* ============================================================================
- * Membrane & Interface Workbench — Scientific Math Core (Brand-Neutral)
+ * Membrane Distillation Characterisation and Performance Virtual Workbench — Scientific Math Core (Brand-Neutral)
  * Shared via window.MW.math for offline file:// and static hosting compatibility
  * ============================================================================ */
 (function (global) {

@@ -1,5 +1,5 @@
 /* ============================================================================
- * Membrane & Interface Workbench — Main Application Orchestrator
+ * Membrane Distillation Characterisation and Performance Virtual Workbench — Main Application Orchestrator
  * Sequential Workflow: 01 WCA & SFE -> 02 LEP -> 03 Porometry -> 04 Correlation -> 05 Lab Tools
  * ============================================================================ */
 (function (global) {

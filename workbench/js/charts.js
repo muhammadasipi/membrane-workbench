@@ -1,5 +1,5 @@
 /* ============================================================================
- * Membrane & Interface Workbench — SVG Charts, Interactive Tooltips & Export
+ * Membrane Distillation Characterisation and Performance Virtual Workbench — SVG Charts, Interactive Tooltips & Export
  * Supports clean SVG download (solid white bg) + 300 DPI PNG export via Canvas
  * ============================================================================ */
 (function (global) {

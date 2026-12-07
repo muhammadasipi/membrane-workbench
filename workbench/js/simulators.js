@@ -1,5 +1,5 @@
 /* ============================================================================
- * Membrane & Interface Workbench — Lab Tools (Advisors, Simulators, Finder & Quiz)
+ * Membrane Distillation Characterisation and Performance Virtual Workbench — Lab Tools (Advisors, Simulators, Finder & Quiz)
  * Brand-neutral primary copy; equipment tips separated into Instrument Notes
  * ============================================================================ */
 (function (global) {

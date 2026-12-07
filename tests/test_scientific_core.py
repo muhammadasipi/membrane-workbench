@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unit Tests & NDA-Guard Suite for Membrane & Interface Workbench Skills
+Unit Tests & NDA-Guard Suite for Membrane Distillation Characterisation and Performance Virtual Workbench Skills
 """
 
 import importlib.util

@@ -1,4 +1,4 @@
-# Membrane & Interface Characterization Workbench
+# Membrane Distillation Characterisation and Performance Virtual Workbench
 
 [![Live Demo](https://img.shields.io/badge/Live%20Workbench-GitHub%20Pages-0b6b63?style=flat-square)](https://muhammadasipi.github.io/membrane-workbench/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)

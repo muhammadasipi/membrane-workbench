@@ -77,8 +77,8 @@ a { text-decoration: none; }
 .app-header { background: var(--surface); border-block-end: 1px solid var(--border); position: sticky; inset-block-start: 0; z-index: 20; }
 .header-inner { max-inline-size: 1440px; margin-inline: auto; padding: 0.85rem 1.25rem 0.55rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 0.75rem; }
-.brand-mark { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.brand h1 { margin: 0; font-size: 1.12rem; letter-spacing: -0.015em; }
+.brand-mark { display: grid; place-items: center; flex-shrink: 0; inline-size: 40px; block-size: 40px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.brand h1 { margin: 0; font-size: 1.12rem; line-height: 1.25; letter-spacing: -0.015em; }
 .subtitle { margin: 0; font-size: 0.78rem; color: var(--muted); }
 .header-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 

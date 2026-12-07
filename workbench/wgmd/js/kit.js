@@ -15,7 +15,7 @@ export const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); retur
 
 export const INK_HEX = '#0f172a';
 export const PAPER_HEX = '#ffffff';
-/** The four phase hues aligned with Membrane & Interface Workbench. */
+/** The four phase hues aligned with Membrane Distillation Characterisation and Performance Virtual Workbench. */
 export const HUES = { blue: '#0f52ba', ochre: '#d97706', red: '#dc2626', grey: '#0d9488' };
 
 export function makeKit(canvas) {
