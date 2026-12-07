@@ -235,7 +235,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 
 /* 3D Inkworks WGMD Embed */
 .wgmd-frame { inline-size: 100%; block-size: 580px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); display: block; margin-block-start: 0.45rem; }
-.wgmd-frame.sheet-mode { block-size: 980px; }
+.wgmd-frame.sheet-mode { block-size: 1120px; }
 @media (max-width: 720px) { .wgmd-frame { block-size: 520px; } .wgmd-frame.sheet-mode { block-size: 1120px; } }
 
 .app-footer { text-align: center; padding: 1.2rem; font-size: 0.78rem; color: var(--muted); border-block-start: 1px solid var(--border); margin-block-start: 1rem; }

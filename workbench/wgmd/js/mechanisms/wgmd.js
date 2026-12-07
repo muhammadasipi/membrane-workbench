@@ -5,7 +5,7 @@
    (lower center) + coolant reservoir & flow meter (right).
    ========================================================================= */
 import { HUES, mod, clamp01, smooth, D2R } from '../kit.js';
-import { buildPermeateDaq, buildReservoirTank, buildFlowMeter } from '../daq.js';
+import { buildPermeateDaq, buildReservoirTank, buildFlowMeter, buildPressureSensor } from '../daq.js';
 
 // ---------- thermodynamic & mass-transfer model ----------
 const TC = 20;                    // cold coolant bulk temperature (deg C)
@@ -22,24 +22,36 @@ function antoineKPa(tempC) {
   return 0.133322 * Math.pow(10, 8.07131 - 1730.63 / (233.426 + tempC));
 }
 
-function calcMetrics(tf) {
-  const tfm = tf - 0.14 * (tf - TC);
-  const tpm = TC + 0.30 * (tf - TC);
-  const tplate = TC + 0.09 * (tf - TC);
+function calcMetrics(tf, s) {
+  const qF = s?.params?.flowFeed ?? 0.8;
+  const qC = s?.params?.flowCool ?? 1.0;
+  const pBar = s?.params?.pressure ?? 0.4;
+  const dropFeed = 0.22 - 0.08 * clamp01((qF - 0.2) / 1.8);
+  const coolRise = 0.13 - 0.05 * clamp01((qC - 0.2) / 1.8);
+  const tfm = tf - dropFeed * (tf - TC);
+  const tplate = TC + coolRise * (tf - TC);
+  const tpm = tplate + 0.21 * (tf - TC);
   const dpv = Math.max(0, AW_SEAWATER * antoineKPa(tfm) - antoineKPa(tpm));
-  const flux = 1.05 * dpv;
-  const qVap = flux * 0.65;
+  const baseFlux = 1.05 * dpv;
+  const gammaRatio = (72.74 - 0.154 * (tfm - 20)) / 72.74;
+  const lep = 1.85 * Math.max(0.75, gammaRatio);
+  const wetting = pBar > lep;
+  const flux = wetting ? baseFlux + 4.5 * (pBar - lep) : baseFlux;
+  const qVap = baseFlux * 0.65;
   const qCond = 0.42 * Math.max(1, tfm - tpm);
   const eta = qVap / (qVap + qCond);
-  return { tf, tfm, tpm, tplate, dpv, flux, eta };
+  return { tf, tfm, tpm, tplate, dpv, flux, eta, qF, qC, pBar, lep, wetting };
 }
 
-function calcTds(tf, theta) {
-  return Math.max(0.5, 3.6 + 0.032 * (tf - 45) + 0.15 * Math.sin(theta * D2R * 2));
+function calcTds(tf, theta, s) {
+  const met = calcMetrics(tf, s);
+  const base = Math.max(0.5, 3.6 + 0.032 * (tf - 45) + 0.15 * Math.sin(theta * D2R * 2));
+  if (!met.wetting) return base;
+  return Math.min(FEED_TDS, base + 3600 * Math.pow(met.pBar - met.lep, 1.35));
 }
 
-function tempProfile(u, tf) {
-  const m = calcMetrics(tf);
+function tempProfile(u, tf, s) {
+  const m = calcMetrics(tf, s);
   const x = clamp01(u);
   if (x < 0.22) return tf - (tf - m.tfm) * Math.pow(x / 0.22, 1.8);
   if (x < 0.48) return m.tfm - (m.tfm - m.tpm) * ((x - 0.22) / 0.26);
@@ -148,11 +160,16 @@ export default {
     inputHint: 'Raises hot feed tank temperature (45 to 85 °C) and exponential vapour pressure.',
     input: 0.5,
     start: calcMetrics(65).flux,
-    target: (x) => calcMetrics(45 + 40 * x).flux,
+    target: (x, s) => calcMetrics(45 + 40 * x, s).flux,
     inputFormat: (x) => `${Math.round(45 + 40 * x)} °C`,
     inertia: 2.2,
     degPerSec: (flux) => 22 + flux * 5.2,
   },
+  params: [
+    { key: 'flowFeed', label: 'Feed flow meter', min: 0.2, max: 2.0, step: 0.05, value: 0.8, format: (v) => `${v.toFixed(2)} L/min` },
+    { key: 'flowCool', label: 'Coolant flow meter', min: 0.2, max: 2.0, step: 0.05, value: 1.0, format: (v) => `${v.toFixed(2)} L/min` },
+    { key: 'pressure', label: 'Feed water pressure', min: 0.1, max: 2.5, step: 0.05, value: 0.4, format: (v) => `${v.toFixed(2)} bar` },
+  ],
   speeds: [4, 2, 1],
   speed: 2,
   gauge: {
@@ -168,7 +185,7 @@ export default {
   plot: {
     label: 'Temperature across cell',
     x: (phi) => phi / 360,
-    y: (phi, s) => tempProfile(phi / 360, feedTemp(s)),
+    y: (phi, s) => tempProfile(phi / 360, feedTemp(s), s),
     yUnit: '°C',
     xTicks: ['feed', 'membrane / gap', 'coolant'],
     yMin: 90,
@@ -188,14 +205,14 @@ export default {
   ],
   actions: [{ label: 'Tare & drain', run: (s) => { s.mech.draining = true; s.mech.resetDaq?.(); } }],
   view: {
-    target: [0.0, 2.30, 0],
+    target: [0.0, 2.40, 0],
     dir: [0.40, 1.20, 8.2],
-    radius: 4.95,
+    radius: 5.05,
     radiusFigure: 5.15,
     radiusCompact: 5.8,
     minDist: 7,
     maxDist: 48,
-    box: [[-5.1, 0, -0.9], [5.0, 4.75, 0.9]],
+    box: [[-5.1, 0, -0.9], [5.0, 5.20, 0.9]],
   },
   compactCallouts: [1, 2, 4, 8, 10, 12],
 
@@ -268,7 +285,8 @@ export default {
 
     const feedMeter = buildFlowMeter(kit, { x: FEED_METER_X, y: 2.85, bobColor: 0xdc2626 });
     const coolMeter = buildFlowMeter(kit, { x: COOL_METER_X, y: 2.85, bobColor: 0x0f52ba });
-    root.add(feedMeter.group, coolMeter.group);
+    const pressSensor = buildPressureSensor(kit, { x: -2.45, y: 4.54, z: 0 });
+    root.add(feedMeter.group, coolMeter.group, pressSensor.group);
 
     const daq = buildPermeateDaq(kit, {
       flaskX: FLASK_X,
@@ -552,7 +570,7 @@ export default {
       const step = Math.abs(dTheta) < 180 ? dTheta : 0;
 
       const tf = feedTemp(s);
-      const met = calcMetrics(tf);
+      const met = calcMetrics(tf, s);
       const b = boundsOf(s);
       const phi = s.phi[0];
       const uT = clamp01((tf - 45) / 40);
@@ -571,8 +589,8 @@ export default {
 
       const adv = Math.max(0, step) / 360;
       const fluxBoost = 0.55 + met.flux / 25;
-      feedStream.advance(adv * 0.58);
-      coolantStream.advance(adv * 0.58);
+      feedStream.advance(adv * (0.28 + 0.42 * met.qF));
+      coolantStream.advance(adv * (0.28 + 0.42 * met.qC));
       gapStream.advance(adv * 0.48 * fluxBoost);
       overflowStream.advance(adv * 0.72 * fluxBoost);
       vapourStreams.forEach((vs, idx) => vs.advance(adv * (0.85 + idx * 0.04) * fluxBoost));
@@ -582,7 +600,10 @@ export default {
       coolantStream.mat.opacity = vis;
       gapStream.mat.opacity = vis;
       overflowStream.mat.opacity = vis;
-      vapourStreams.forEach((vs) => { vs.mat.opacity = vis; });
+      vapourStreams.forEach((vs) => {
+        vs.mat.opacity = vis;
+        vs.mat.color.setHex(met.wetting ? 0xdc2626 : 0xd97706);
+      });
 
       feedFluidMat.color.copy(tmpColor.copy(C_FEED_WARM).lerp(C_EVAP, 0.25 + 0.75 * uT));
       feedFluidMat.opacity = 0.20 + 0.14 * uT;
@@ -591,10 +612,11 @@ export default {
       heatShaftMat.opacity = 0.48 + 0.45 * uT;
       heatTipMat.opacity = 0.48 + 0.45 * uT;
 
-      // Update reservoir controller & rotameter bobs
+      // Update reservoir controller, rotameter bobs & water pressure gauge
       feedTank.setTemp(`${Math.round(tf)} °C`, '#fb923c');
-      feedMeter.setFlow(0.45 + 0.40 * uT);
-      coolMeter.setFlow(0.62);
+      feedMeter.setFlow((met.qF - 0.2) / 1.8);
+      coolMeter.setFlow((met.qC - 0.2) / 1.8);
+      pressSensor.setPressure(met.pBar, met.lep);
 
       saltIons.forEach((ion) => {
         const cyc = mod(theta * 0.008 + ion.phase, 1);
@@ -603,8 +625,12 @@ export default {
         ion.mesh.position.y = CELL_Y1 - 0.25 - ((CELL_Y1 - ion.y0 + cyc * 0.45) % (CELL_H - 0.50));
       });
 
-      const tds = calcTds(tf, theta);
-      daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS);
+      const tds = calcTds(tf, theta, s);
+      daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS, {
+        pressureBar: met.pBar,
+        lepBar: met.lep,
+        flowFeed: met.qF,
+      });
 
       if (phi < b[1]) {
         const k = clamp01(phi / Math.max(1, b[1]));
@@ -647,7 +673,7 @@ export default {
       callouts: [
         { n: 1, name: 'Heated feed tank', at: (v) => v.set(FEED_TANK_X, 0.72, 0.56) },
         { n: 2, name: 'Feed flow meter', at: (v) => v.set(FEED_METER_X, 2.85, 0.12) },
-        { n: 3, name: 'Hot feed loop', at: (v) => v.set(-3.10, 4.54, 0.04) },
+        { n: 3, name: 'Pressure sensor', at: (v) => v.copy(pressSensor.anchor) },
         { n: 4, name: 'Hydrophobic membrane', at: (v) => v.set(memXC, 4.18, 0.62) },
         { n: 5, name: 'Stagnant water gap', at: (v) => v.set(gapXC, 3.25, 0.62) },
         { n: 6, name: 'Copper cooling plate', at: (v) => v.set(plateXC, 4.18, 0.66) },
@@ -660,18 +686,19 @@ export default {
       ],
       readouts: [
         { label: 'Feed / Coolant', value: ({ s }) => `${Math.round(feedTemp(s))} °C / ${TC} °C` },
+        { label: 'Flow (Feed / Cool)', value: ({ s }) => `${(s.params.flowFeed ?? 0.8).toFixed(2)} / ${(s.params.flowCool ?? 1.0).toFixed(2)} L/m` },
         {
-          label: 'Vapour ΔP / Flux',
+          label: 'Pressure / LEP',
           value: ({ s }) => {
-            const m = calcMetrics(feedTemp(s));
-            return { text: `${m.dpv.toFixed(1)} kPa · ${m.flux.toFixed(1)} LMH`, cls: 'on' };
+            const m = calcMetrics(feedTemp(s), s);
+            return { text: `${m.pBar.toFixed(2)} / ${m.lep.toFixed(2)} bar${m.wetting ? ' WET!' : ''}`, cls: m.wetting ? 'hot' : '' };
           },
         },
         {
-          label: 'Thermal eff.',
+          label: 'Vapour ΔP / Flux',
           value: ({ s }) => {
-            const eta = Math.round(calcMetrics(feedTemp(s)).eta * 100);
-            return { text: `${eta}%`, cls: eta >= 68 ? 'on' : '' };
+            const m = calcMetrics(feedTemp(s), s);
+            return { text: `${m.dpv.toFixed(1)} kPa · ${m.flux.toFixed(1)} LMH`, cls: 'on' };
           },
         },
         {
@@ -681,9 +708,11 @@ export default {
         {
           label: 'Permeate TDS',
           value: ({ s }) => {
-            const tds = calcTds(feedTemp(s), s.theta);
+            const met = calcMetrics(feedTemp(s), s);
+            const tds = calcTds(feedTemp(s), s.theta, s);
             const rej = (100 * (1 - tds / FEED_TDS)).toFixed(2);
-            return { text: `${tds.toFixed(1)} ppm (${rej}%)`, cls: 'on' };
+            const tdsTxt = tds >= 100 ? `${Math.round(tds)} ppm` : `${tds.toFixed(1)} ppm`;
+            return { text: `${tdsTxt} (${rej}%)`, cls: met.wetting ? 'hot' : 'on' };
           },
         },
       ],

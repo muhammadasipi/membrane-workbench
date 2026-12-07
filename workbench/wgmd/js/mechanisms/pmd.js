@@ -6,7 +6,7 @@
    and coolant tank + rotameter (right).
    ========================================================================= */
 import { HUES, mod, clamp01, smooth, D2R } from '../kit.js';
-import { buildPermeateDaq, buildReservoirTank, buildFlowMeter } from '../daq.js';
+import { buildPermeateDaq, buildReservoirTank, buildFlowMeter, buildPressureSensor } from '../daq.js';
 
 // ---------- coupled solar-thermal PMD energy balance ----------
 const TF_BULK = 25;         // ambient saline feed temperature (deg C)
@@ -30,7 +30,12 @@ function antoineKPa(tempC) {
   return 0.133322 * Math.pow(10, 8.07131 - 1730.63 / (233.426 + tempC));
 }
 
-function calcPmdMetrics(suns) {
+function calcPmdMetrics(suns, s) {
+  const qF = s?.params?.flowFeed ?? 0.8;
+  const qC = s?.params?.flowCool ?? 1.0;
+  const pBar = s?.params?.pressure ?? 0.4;
+  const hfEff = 10 + 10 * (qF / 0.8);
+  const hpEff = 110 + 50 * (qC / 1.0);
   const qSol = ALPHA_SOL * suns * 1000;
   let lo = TF_BULK;
   let hi = 95;
@@ -45,25 +50,32 @@ function calcPmdMetrics(suns) {
     for (let j = 0; j < 4; j++) {
       dpv = Math.max(0, AW_SEAWATER * antoineKPa(tfm) - antoineKPa(tpm));
       flux = CM * dpv;
-      tpm = TC + (UM * (tfm - tpm) + HFG_CONV * flux) / HP;
+      tpm = TC + (UM * (tfm - tpm) + HFG_CONV * flux) / hpEff;
     }
-    const qOut = HF * (tfm - TF_BULK) + UM * (tfm - tpm) + HFG_CONV * flux;
+    const qOut = hfEff * (tfm - TF_BULK) + UM * (tfm - tpm) + HFG_CONV * flux;
     if (qOut < qSol) lo = tfm;
     else hi = tfm;
   }
 
   dpv = Math.max(0, AW_SEAWATER * antoineKPa(tfm) - antoineKPa(tpm));
-  flux = CM * dpv;
-  const etaSol = (HFG_CONV * flux) / (suns * 1000);
-  return { suns, tfm, tpm, dpv, flux, etaSol };
+  const baseFlux = CM * dpv;
+  const gammaRatio = (72.74 - 0.154 * (tfm - 20)) / 72.74;
+  const lep = 1.85 * Math.max(0.75, gammaRatio);
+  const wetting = pBar > lep;
+  flux = wetting ? baseFlux + 4.5 * (pBar - lep) : baseFlux;
+  const etaSol = (HFG_CONV * baseFlux) / (suns * 1000);
+  return { suns, tfm, tpm, dpv, flux, etaSol, qF, qC, pBar, lep, wetting };
 }
 
-function calcTds(suns, theta) {
-  return Math.max(0.5, 3.4 + 0.30 * suns + 0.12 * Math.sin(theta * D2R * 2));
+function calcTds(suns, theta, s) {
+  const met = calcPmdMetrics(suns, s);
+  const base = Math.max(0.5, 3.4 + 0.30 * suns + 0.12 * Math.sin(theta * D2R * 2));
+  if (!met.wetting) return base;
+  return Math.min(FEED_TDS, base + 3600 * Math.pow(met.pBar - met.lep, 1.35));
 }
 
-function tempProfile(u, suns) {
-  const m = calcPmdMetrics(suns);
+function tempProfile(u, suns, s) {
+  const m = calcPmdMetrics(suns, s);
   const x = clamp01(u);
   if (x < 0.28) return TF_BULK + (m.tfm - TF_BULK) * Math.pow(x / 0.28, 2.0);
   if (x < 0.62) return m.tfm - (m.tfm - m.tpm) * ((x - 0.28) / 0.34);
@@ -174,11 +186,16 @@ export default {
     inputHint: 'Adjusts incident sunlight (0.5 to 5.0 suns) for localized photothermal heating.',
     input: 0.333,
     start: calcPmdMetrics(2.0).flux,
-    target: (x) => calcPmdMetrics(0.5 + 4.5 * x).flux,
+    target: (x, s) => calcPmdMetrics(0.5 + 4.5 * x, s).flux,
     inputFormat: (x) => `${(0.5 + 4.5 * x).toFixed(1)} suns`,
     inertia: 2.2,
     degPerSec: (flux) => 22 + flux * 28,
   },
+  params: [
+    { key: 'flowFeed', label: 'Feed flow meter', min: 0.2, max: 2.0, step: 0.05, value: 0.8, format: (v) => `${v.toFixed(2)} L/min` },
+    { key: 'flowCool', label: 'Coolant flow meter', min: 0.2, max: 2.0, step: 0.05, value: 1.0, format: (v) => `${v.toFixed(2)} L/min` },
+    { key: 'pressure', label: 'Feed water pressure', min: 0.1, max: 2.5, step: 0.05, value: 0.4, format: (v) => `${v.toFixed(2)} bar` },
+  ],
   speeds: [4, 2, 1],
   speed: 2,
   gauge: {
@@ -194,7 +211,7 @@ export default {
   plot: {
     label: 'Temperature across cell',
     x: (phi) => phi / 360,
-    y: (phi, s) => tempProfile(phi / 360, solarSuns(s)),
+    y: (phi, s) => tempProfile(phi / 360, solarSuns(s), s),
     yUnit: '°C',
     xTicks: ['feed', 'photothermal', 'permeate'],
     yMin: 80,
@@ -215,14 +232,14 @@ export default {
   ],
   actions: [{ label: 'Tare & drain', run: (s) => { s.mech.draining = true; s.mech.resetDaq?.(); } }],
   view: {
-    target: [0.0, 2.30, 0],
+    target: [0.0, 2.40, 0],
     dir: [0.40, 1.20, 8.2],
-    radius: 4.95,
+    radius: 5.05,
     radiusFigure: 5.15,
     radiusCompact: 5.8,
     minDist: 7,
     maxDist: 48,
-    box: [[-5.1, 0, -0.9], [5.0, 4.75, 0.9]],
+    box: [[-5.1, 0, -0.9], [5.0, 5.20, 0.9]],
   },
   compactCallouts: [1, 3, 5, 8, 10, 12],
 
@@ -295,7 +312,8 @@ export default {
 
     const feedMeter = buildFlowMeter(kit, { x: FEED_METER_X, y: 2.85, bobColor: 0x0f52ba });
     const coolMeter = buildFlowMeter(kit, { x: COOL_METER_X, y: 2.85, bobColor: 0x0f52ba });
-    root.add(feedMeter.group, coolMeter.group);
+    const pressSensor = buildPressureSensor(kit, { x: -2.65, y: 4.58, z: 0 });
+    root.add(feedMeter.group, coolMeter.group, pressSensor.group);
 
     const daq = buildPermeateDaq(kit, {
       flaskX: FLASK_X,
@@ -616,7 +634,7 @@ export default {
       const step = Math.abs(dTheta) < 180 ? dTheta : 0;
 
       const suns = solarSuns(s);
-      const met = calcPmdMetrics(suns);
+      const met = calcPmdMetrics(suns, s);
       const b = boundsOf(s);
       const phi = s.phi[0];
       const uS = clamp01((suns - 0.5) / 4.5);
@@ -635,8 +653,8 @@ export default {
 
       const adv = Math.max(0, step) / 360;
       const fluxBoost = 0.60 + met.flux / 4.0;
-      feedStream.advance(adv * 0.58);
-      coolantStream.advance(adv * 0.58);
+      feedStream.advance(adv * (0.28 + 0.42 * met.qF));
+      coolantStream.advance(adv * (0.28 + 0.42 * met.qC));
       gapStream.advance(adv * 0.48 * fluxBoost);
       permeateStream.advance(adv * 0.72 * fluxBoost);
       solarStreams.forEach((ss, idx) => ss.advance(adv * (0.9 + idx * 0.08) * (0.65 + uS * 0.85)));
@@ -647,7 +665,10 @@ export default {
       coolantStream.mat.opacity = vis;
       gapStream.mat.opacity = vis;
       permeateStream.mat.opacity = vis;
-      vapourStreams.forEach((vs) => { vs.mat.opacity = vis; });
+      vapourStreams.forEach((vs) => {
+        vs.mat.opacity = vis;
+        vs.mat.color.setHex(met.wetting ? 0xdc2626 : 0xd97706);
+      });
       solarStreams.forEach((ss) => { ss.mat.opacity = clamp01(0.45 + 0.55 * uS); });
 
       beamMats.forEach((bm) => { bm.opacity = 0.08 + 0.24 * uS; });
@@ -658,8 +679,9 @@ export default {
       heatArrows.forEach((ar) => { ar.scale.set(0.75 + 0.40 * uS, 1, 1); });
       heatMat.opacity = 0.45 + 0.48 * uS;
 
-      feedMeter.setFlow(0.52);
-      coolMeter.setFlow(0.62);
+      feedMeter.setFlow((met.qF - 0.2) / 1.8);
+      coolMeter.setFlow((met.qC - 0.2) / 1.8);
+      pressSensor.setPressure(met.pBar, met.lep);
 
       saltIons.forEach((ion) => {
         const cyc = mod(theta * 0.008 + ion.phase, 1);
@@ -668,8 +690,12 @@ export default {
         ion.mesh.position.y = CELL_Y1 - 0.25 - ((CELL_Y1 - ion.y0 + cyc * 0.45) % (CELL_H - 0.50));
       });
 
-      const tds = calcTds(suns, theta);
-      daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS);
+      const tds = calcTds(suns, theta, s);
+      daq.update(s.mech.collected ?? COLLECT_START, tds, FEED_TDS, {
+        pressureBar: met.pBar,
+        lepBar: met.lep,
+        flowFeed: met.qF,
+      });
 
       if (phi < b[1]) {
         const k = clamp01(phi / Math.max(1, b[1]));
@@ -708,8 +734,8 @@ export default {
       callouts: [
         { n: 1, name: 'Ambient feed tank', at: (v) => v.set(FEED_TANK_X, 0.72, 0.56) },
         { n: 2, name: 'Feed flow meter', at: (v) => v.set(FEED_METER_X, 2.85, 0.12) },
-        { n: 3, name: 'Solar simulator rays', at: (v) => v.set(-2.25, 3.65, 0.32) },
-        { n: 4, name: 'Quartz optical window', at: (v) => v.set(winXC, 4.18, 0.58) },
+        { n: 3, name: 'Pressure sensor', at: (v) => v.copy(pressSensor.anchor) },
+        { n: 4, name: 'Solar simulator rays', at: (v) => v.set(-2.25, 3.65, 0.32) },
         { n: 5, name: 'Photothermal coating', at: (v) => v.set(absXC, 3.65, 0.62) },
         { n: 6, name: 'Hydrophobic membrane', at: (v) => v.set(memXC, 2.85, 0.62) },
         { n: 7, name: 'Permeate outlet', at: (v) => outCurve.getPointAt(0.28, v) },
@@ -720,17 +746,21 @@ export default {
         { n: 12, name: 'Monitoring display', at: (v) => v.copy(daq.anchors.monitor) },
       ],
       readouts: [
-        { label: 'Bulk / Peak T_fm', value: ({ s }) => `${TF_BULK} °C / ${calcPmdMetrics(solarSuns(s)).tfm.toFixed(1)} °C` },
+        { label: 'Bulk / Peak T_fm', value: ({ s }) => `${TF_BULK} °C / ${calcPmdMetrics(solarSuns(s), s).tfm.toFixed(1)} °C` },
+        { label: 'Flow (Feed / Cool)', value: ({ s }) => `${(s.params.flowFeed ?? 0.8).toFixed(2)} / ${(s.params.flowCool ?? 1.0).toFixed(2)} L/m` },
         {
-          label: 'Vapour ΔP / Flux',
+          label: 'Pressure / LEP',
           value: ({ s }) => {
-            const m = calcPmdMetrics(solarSuns(s));
-            return { text: `${m.dpv.toFixed(2)} kPa · ${m.flux.toFixed(2)} LMH`, cls: 'on' };
+            const m = calcPmdMetrics(solarSuns(s), s);
+            return { text: `${m.pBar.toFixed(2)} / ${m.lep.toFixed(2)} bar${m.wetting ? ' WET!' : ''}`, cls: m.wetting ? 'hot' : '' };
           },
         },
         {
-          label: 'Solar efficiency',
-          value: ({ s }) => `${Math.round(calcPmdMetrics(solarSuns(s)).etaSol * 100)}%`,
+          label: 'Vapour ΔP / Flux',
+          value: ({ s }) => {
+            const m = calcPmdMetrics(solarSuns(s), s);
+            return { text: `${m.dpv.toFixed(2)} kPa · ${m.flux.toFixed(2)} LMH`, cls: 'on' };
+          },
         },
         {
           label: 'Permeate weight',
@@ -739,9 +769,11 @@ export default {
         {
           label: 'Permeate TDS',
           value: ({ s }) => {
-            const tds = calcTds(solarSuns(s), s.theta);
+            const met = calcPmdMetrics(solarSuns(s), s);
+            const tds = calcTds(solarSuns(s), s.theta, s);
             const rej = (100 * (1 - tds / FEED_TDS)).toFixed(2);
-            return { text: `${tds.toFixed(1)} ppm (${rej}%)`, cls: 'on' };
+            const tdsTxt = tds >= 100 ? `${Math.round(tds)} ppm` : `${tds.toFixed(1)} ppm`;
+            return { text: `${tdsTxt} (${rej}%)`, cls: met.wetting ? 'hot' : 'on' };
           },
         },
       ],

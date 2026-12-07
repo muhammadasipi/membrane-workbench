@@ -201,16 +201,24 @@ export function buildPermeateDaq(kit, opts) {
     ctx.stroke();
   }
 
-  function update(weightG, tdsPpm, feedTdsPpm = 35000) {
+  function update(weightG, tdsPpm, feedTdsPpm = 35000, extra = {}) {
     const wClamped = Math.max(0, weightG);
     const colFrac = clamp01(wClamped / collectMax);
     const colH = Math.max(0.02, colFrac * (flaskH - 0.14));
     distillateCol.scale.y = colH;
     meniscusRing.position.y = flaskY0 + 0.01 + colH;
 
+    const pBar = extra.pressureBar ?? 0.4;
+    const lepBar = extra.lepBar ?? 1.8;
+    const flowFeed = extra.flowFeed ?? 0.8;
+    const wetting = pBar > lepBar;
+
     const wKey = wClamped.toFixed(1);
-    const tKey = tdsPpm.toFixed(1);
-    const curKey = `${wKey}|${tKey}`;
+    const tKey = tdsPpm >= 100 ? Math.round(tdsPpm).toString() : tdsPpm.toFixed(1);
+    const pKey = pBar.toFixed(2);
+    const qKey = flowFeed.toFixed(2);
+    const lepKey = lepBar.toFixed(2);
+    const curKey = `${wKey}|${tKey}|${pKey}|${qKey}|${lepKey}`;
     if (curKey === lastKey) return;
     lastKey = curKey;
 
@@ -234,16 +242,16 @@ export function buildPermeateDaq(kit, opts) {
     const rej = (100 * (1 - tdsPpm / feedTdsPpm)).toFixed(2);
     scrCtx.fillStyle = '#0f172a';
     scrCtx.fillRect(0, 0, 360, 240);
-    scrCtx.fillStyle = '#1e293b';
+    scrCtx.fillStyle = wetting ? '#450a0a' : '#1e293b';
     scrCtx.fillRect(0, 0, 360, 34);
     scrCtx.fillStyle = '#e2e8f0';
-    scrCtx.font = 'bold 13px ui-monospace, Menlo, monospace';
+    scrCtx.font = 'bold 12px ui-monospace, Menlo, monospace';
     scrCtx.textAlign = 'left';
     scrCtx.textBaseline = 'middle';
-    scrCtx.fillText('PERMEATE DAQ MONITOR', 14, 17);
-    scrCtx.fillStyle = '#2dd4bf';
+    scrCtx.fillText('PERMEATE DAQ MONITOR', 12, 17);
+    scrCtx.fillStyle = wetting ? '#f87171' : '#2dd4bf';
     scrCtx.textAlign = 'right';
-    scrCtx.fillText('LIVE', 346, 17);
+    scrCtx.fillText(wetting ? 'WETTING!' : `P:${pKey}b Q:${qKey}`, 348, 17);
 
     scrCtx.strokeStyle = '#334155';
     scrCtx.lineWidth = 1.5;
@@ -264,16 +272,18 @@ export function buildPermeateDaq(kit, opts) {
     scrCtx.fillText(`0 .. ${collectMax} g span`, 16, 118);
     drawSpark(scrCtx, histWeight, 16, 134, 150, 86, collectMax, '#38bdf8');
 
+    const tdsCol = wetting ? '#f87171' : '#2dd4bf';
+    const yMaxTds = Math.max(15, ...histTds.map((v) => v * 1.15));
     scrCtx.fillStyle = '#94a3b8';
     scrCtx.font = 'bold 12px sans-serif';
     scrCtx.fillText('TDS (PROBE)', 194, 56);
-    scrCtx.fillStyle = '#2dd4bf';
-    scrCtx.font = 'bold 28px ui-monospace, Menlo, monospace';
+    scrCtx.fillStyle = tdsCol;
+    scrCtx.font = 'bold 26px ui-monospace, Menlo, monospace';
     scrCtx.fillText(`${tKey} ppm`, 194, 92);
-    scrCtx.fillStyle = '#a7f3d0';
+    scrCtx.fillStyle = wetting ? '#fca5a5' : '#a7f3d0';
     scrCtx.font = '11px ui-monospace, Menlo, monospace';
     scrCtx.fillText(`Rejection: ${rej}%`, 194, 118);
-    drawSpark(scrCtx, histTds, 194, 134, 150, 86, 15, '#2dd4bf');
+    drawSpark(scrCtx, histTds, 194, 134, 150, 86, yMaxTds, tdsCol);
 
     scrTex.needsUpdate = true;
   }
@@ -455,4 +465,105 @@ export function buildFlowMeter(kit, opts) {
   }
 
   return { group, setFlow };
+}
+
+export function buildPressureSensor(kit, opts) {
+  const { THREE, part, M } = kit;
+  const { x, y, z = 0, maxBar = 2.5 } = opts;
+
+  const group = new THREE.Group();
+
+  // Inline tee collar + stainless stem
+  const tee = part(new THREE.CylinderGeometry(0.11, 0.11, 0.15, 18).rotateZ(Math.PI / 2), M.dark);
+  tee.position.set(x, y, z);
+  group.add(tee);
+
+  const stem = part(new THREE.CylinderGeometry(0.032, 0.032, 0.22, 12), M.steel);
+  stem.position.set(x, y + 0.15, z + 0.02);
+  group.add(stem);
+
+  const dialY = y + 0.36;
+  const dialZ = z + 0.04;
+  const housing = part(new THREE.CylinderGeometry(0.24, 0.24, 0.10, 28).rotateX(Math.PI / 2), M.steel);
+  housing.position.set(x, dialY, dialZ);
+  group.add(housing);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 140;
+  canvas.height = 140;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(0.21, 28),
+    new THREE.MeshBasicMaterial({ map: tex }),
+  );
+  face.position.set(x, dialY, dialZ + 0.056);
+  group.add(face);
+
+  let lastKey = '';
+  function setPressure(pBar, lepBar = 1.85) {
+    const key = `${pBar.toFixed(2)}|${lepBar.toFixed(2)}`;
+    if (key === lastKey) return;
+    lastKey = key;
+
+    const wetting = pBar > lepBar;
+    const warn = pBar >= 0.85 * lepBar;
+    const statCol = wetting ? '#f87171' : warn ? '#fbbf24' : '#38bdf8';
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(70, 70, 68, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base arc (0..maxBar) from 135 deg to 405 deg
+    const aStart = Math.PI * 0.75;
+    const aSpan = Math.PI * 1.50;
+    const lepAng = aStart + clamp01(lepBar / maxBar) * aSpan;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(70, 70, 54, aStart, aStart + aSpan);
+    ctx.stroke();
+
+    // Danger red arc above LEP
+    ctx.strokeStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(70, 70, 54, lepAng, aStart + aSpan);
+    ctx.stroke();
+
+    // Rotating pointer needle
+    const pAng = aStart + clamp01(pBar / maxBar) * aSpan;
+    ctx.strokeStyle = statCol;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(70, 70);
+    ctx.lineTo(70 + Math.cos(pAng) * 44, 70 + Math.sin(pAng) * 44);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(70, 70, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Readout
+    ctx.fillStyle = statCol;
+    ctx.font = 'bold 22px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pBar.toFixed(2), 70, 102);
+    ctx.fillStyle = wetting ? '#fca5a5' : '#94a3b8';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(wetting ? 'WET!' : 'bar', 70, 122);
+
+    tex.needsUpdate = true;
+  }
+
+  setPressure(0.40, 1.85);
+
+  return {
+    group,
+    setPressure,
+    anchor: new THREE.Vector3(x, dialY, dialZ + 0.08),
+  };
 }

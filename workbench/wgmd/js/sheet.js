@@ -38,17 +38,20 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
   const D = mech.driver;
   const layers = { callouts: true, orbit: false };
   (mech.layers || []).forEach((l) => { layers[l.key] = l.on !== false; });
+  const initParams = {};
+  (mech.params || []).forEach((p) => { initParams[p.key] = p.value; });
   const state = {
     theta: mech.start ?? 0,        // the ONE driver variable: cycle degrees, unbounded
     playing: !reduceMotion,
     input: D.input,                // 0..1 from the slider
-    rate: D.start ?? D.target(D.input),
+    rate: D.start ?? D.target(D.input, { params: initParams }),
     slow: mech.speed ?? mech.speeds[1] ?? mech.speeds[0],
     focus: 0,
     tween: null,
     scrubbing: false,
     phi: new Array(N).fill(0),
     layers,
+    params: initParams,
     mech: {},                      // mechanism-private state (tyre pressure, heat...)
   };
   const bounds = () => (mech.bounds ? mech.bounds(state) : P.map((_, k) => (k * CYCLE) / P.length));
@@ -133,6 +136,21 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
   drive.value = Math.round(D.input * 100);
   drive.addEventListener('input', setInput);
   setInput();
+
+  (mech.params || []).forEach((p) => {
+    const el = $(`param_${p.key}`);
+    const valEl = $(`paramVal_${p.key}`);
+    if (!el) return;
+    const syncParam = () => {
+      const v = Number(el.value);
+      state.params[p.key] = v;
+      if (valEl) valEl.textContent = p.format ? p.format(v) : String(v);
+      const pct = ((v - p.min) / Math.max(1e-9, p.max - p.min)) * 100;
+      el.style.setProperty('--fill', `${pct.toFixed(1)}%`);
+    };
+    el.addEventListener('input', syncParam);
+    syncParam();
+  });
 
   document.querySelectorAll('#slowSeg button').forEach((b) => b.addEventListener('click', () => {
     state.slow = +b.dataset.s;
@@ -554,7 +572,7 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
   function frame() {
     const dt = Math.min(clock.getDelta(), 0.05);
     // the rate follows the input with some inertia
-    state.rate += (D.target(state.input) - state.rate) * (1 - Math.exp(-dt * (D.inertia ?? 1.4)));
+    state.rate += (D.target(state.input, state) - state.rate) * (1 - Math.exp(-dt * (D.inertia ?? 1.4)));
     if (state.tween) {
       const tw = state.tween;
       tw.t += dt / tw.dur;
@@ -643,6 +661,9 @@ function buildDom(mech, figure) {
     return;
   }
 
+  const paramControls = (mech.params || []).length
+    ? `<div class="param-group">${mech.params.map((p) => `<div class="param-row"><div class="ctrl-row"><label for="param_${esc(p.key)}">${esc(p.label)}</label><span id="paramVal_${esc(p.key)}">${esc(p.format ? p.format(p.value) : String(p.value))}</span></div><input type="range" id="param_${esc(p.key)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}"></div>`).join('')}</div>`
+    : '';
   document.body.insertAdjacentHTML('afterbegin', `
     <main class="layout">
       <header class="topbar card-block">
@@ -694,6 +715,7 @@ function buildDom(mech, figure) {
             </div>
             <div class="instr-col">
               ${mech.plot ? `<div class="plot-box"><div class="plot-head"><span>${esc(mech.plot.label)}</span>${N > 1 ? `<span class="plot-sub">${esc(mech.instances.short.toLowerCase())} <b id="plotInst">1</b></span>` : ''}</div><canvas id="plot" width="560" height="300"></canvas></div>` : ''}
+              ${paramControls}
               ${actions ? transport.replace('</div>', `<span class="acts">${actions}</span></div>`) : transport}
             </div>
           </div>
