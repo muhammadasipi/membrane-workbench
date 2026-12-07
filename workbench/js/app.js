@@ -1106,20 +1106,35 @@
 
   // ---- 7. Initial Boot ----
   const wgmdFrame = $("#wgmd-iframe");
+  const mdWgmdBtn = $("#md-mod-wgmd");
+  const mdPmdBtn = $("#md-mod-pmd");
   const wgmdFigBtn = $("#wgmd-mode-fig");
   const wgmdSheetBtn = $("#wgmd-mode-sheet");
-  function setWgmdLayout(mode) {
+  const mdOpenFull = $("#md-open-full");
+  let activeMdMod = "wgmd";
+  let activeMdLayout = "figure";
+
+  function updateMdFrame() {
     if (!wgmdFrame) return;
-    const isSheet = mode === "sheet";
+    const isSheet = activeMdLayout === "sheet";
+    const isPmd = activeMdMod === "pmd";
     wgmdFrame.classList.toggle("sheet-mode", isSheet);
+    mdWgmdBtn?.classList.toggle("btn-primary", !isPmd);
+    mdWgmdBtn?.classList.toggle("btn-ghost", isPmd);
+    mdPmdBtn?.classList.toggle("btn-primary", isPmd);
+    mdPmdBtn?.classList.toggle("btn-ghost", !isPmd);
     wgmdFigBtn?.classList.toggle("btn-primary", !isSheet);
     wgmdFigBtn?.classList.toggle("btn-ghost", isSheet);
     wgmdSheetBtn?.classList.toggle("btn-primary", isSheet);
     wgmdSheetBtn?.classList.toggle("btn-ghost", !isSheet);
-    wgmdFrame.setAttribute("src", `./wgmd/?layout=${isSheet ? "sheet" : "figure"}`);
+    const url = `./wgmd/?m=${activeMdMod}&layout=${activeMdLayout}`;
+    wgmdFrame.setAttribute("src", url);
+    if (mdOpenFull) mdOpenFull.setAttribute("href", `./wgmd/?m=${activeMdMod}&layout=sheet`);
   }
-  wgmdFigBtn?.addEventListener("click", () => setWgmdLayout("figure"));
-  wgmdSheetBtn?.addEventListener("click", () => setWgmdLayout("sheet"));
+  mdWgmdBtn?.addEventListener("click", () => { activeMdMod = "wgmd"; updateMdFrame(); });
+  mdPmdBtn?.addEventListener("click", () => { activeMdMod = "pmd"; updateMdFrame(); });
+  wgmdFigBtn?.addEventListener("click", () => { activeMdLayout = "figure"; updateMdFrame(); });
+  wgmdSheetBtn?.addEventListener("click", () => { activeMdLayout = "sheet"; updateMdFrame(); });
 
   loadPersisted();
   loadSfePreset();

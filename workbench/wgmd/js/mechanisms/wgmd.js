@@ -75,6 +75,7 @@ const C = { evap: HUES.red, vap: HUES.ochre, cond: HUES.blue, out: HUES.grey };
 export default {
   id: 'wgmd',
   meta: {
+    badge: '3D WGMD',
     pageTitle: 'Water Gap Membrane Distillation (WGMD)',
     shortTitle: 'Water Gap Membrane Distillation (WGMD)',
     fig: 'Fig. 03',
@@ -83,6 +84,10 @@ export default {
     lede: 'Flat-sheet hydrophobic membrane · stagnant water gap · counter-current coolant',
     titleBlock: { title: 'WGMD test cell', dwg: 'MD-WG-003', scale: 'NTS' },
     alt: 'Interactive 3D cutaway of a Water Gap Membrane Distillation cell connected to a distillate cylinder',
+    siblings: [
+      { id: 'wgmd', label: 'WGMD' },
+      { id: 'pmd', label: 'Photothermal MD' },
+    ],
     layout: 'sheet',
   },
   cycle: 360,

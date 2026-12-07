@@ -615,6 +615,10 @@ function buildDom(mech, figure) {
   const actions = (mech.actions || []).map((a, k) => `<button class="act" id="act${k}" type="button">${esc(a.label)}</button>`).join('');
   const stage = `<div class="stage" id="stage"><canvas id="gl" aria-label="${esc(m.alt || 'Interactive 3D model')}"></canvas><svg class="leaders" id="leaders"></svg><div class="callouts" id="callouts"></div></div>`;
 
+  const sibs = (m.siblings || []).length > 1
+    ? `<nav class="mech-switch" aria-label="Membrane distillation mode">${m.siblings.map((s) => `<a href="?m=${encodeURIComponent(s.id)}&layout=${figure ? 'figure' : 'sheet'}"${s.id === mech.id ? ' class="on"' : ''}>${esc(s.label)}</a>`).join('')}</nav>`
+    : '';
+
   if (figure) {
     document.body.insertAdjacentHTML('afterbegin', `
       <div class="card" aria-hidden="true"></div>
@@ -625,7 +629,7 @@ function buildDom(mech, figure) {
             <div><b id="statusSpeed">Shown at ${speedLabel(mech.speed ?? mech.speeds[0])} speed</b> &middot; <span id="statusPlay">running</span></div>
             <div class="chip"><span>${esc(N > 1 ? `${mech.instances.short} ` : '')}</span>${N > 1 ? '<span id="chipInst">1</span> &middot; ' : ''}<b id="chipPhase">${esc(P[0].name)}</b></div>
           </div>
-          <div class="fig-title"><h1 class="fig-heading">${esc(m.shortTitle || m.pageTitle)}</h1><div class="toggles" role="group" aria-label="Layers">${layerBtns}</div></div>
+          <div class="fig-title"><div class="fig-title-row"><h1 class="fig-heading">${esc(m.shortTitle || m.pageTitle)}</h1>${sibs}</div><div class="toggles" role="group" aria-label="Layers">${layerBtns}</div></div>
         </header>
         <footer class="fig-foot">
           ${transport}
@@ -643,8 +647,9 @@ function buildDom(mech, figure) {
     <main class="layout">
       <header class="topbar card-block">
         <div class="title-group">
-          <span class="badge-chip">3D WGMD</span>
+          <span class="badge-chip">${esc(m.badge || '3D MD')}</span>
           <h1 class="page-title">${esc(m.shortTitle || m.pageTitle)}</h1>
+          ${sibs}
         </div>
         <div class="toggles" role="group" aria-label="Layers">${layerBtns}</div>
       </header>

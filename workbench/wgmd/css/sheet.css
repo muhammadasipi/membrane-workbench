@@ -79,6 +79,25 @@ button { font: inherit; color: inherit; }
   letter-spacing: -0.015em;
   color: var(--ink);
 }
+.mech-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.mech-switch a {
+  text-decoration: none;
+  padding: 5px 10px;
+  font: 600 11.5px/1 var(--sans);
+  color: var(--ink-2);
+  transition: background .15s, color .15s;
+}
+.mech-switch a + a { border-left: 1px solid var(--border); }
+.mech-switch a:hover { color: var(--ink); }
+.mech-switch a.on { background: var(--accent-ui); color: #ffffff; }
+.fig-title-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.fig-title-row .fig-heading { margin: 0; }
 
 .toggles { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .tog {
