@@ -692,8 +692,10 @@
       areaCm2: Number($("#poro-holder").value) || 3.1416,
       thicknessUm: Math.max(1, Number($("#poro-thickness").value) || 100),
       smoothFrac: Number($("#poro-smooth").value) || 0,
+      psdSmoothFrac: Number($("#poro-psd-smooth")?.value) || 0,
     };
     $("#poro-smooth-val").textContent = opts.smoothFrac.toFixed(2);
+    if ($("#poro-psd-smooth-val")) $("#poro-psd-smooth-val").textContent = opts.psdSmoothFrac.toFixed(2);
     const sf = 0.04 * opts.gamma * Math.cos((opts.theta * Math.PI) / 180);
     $("#washburn-factor-display").innerHTML = `Washburn Size Factor: <strong>${sf.toFixed(4)}</strong> &mu;m&middot;bar &nbsp;|&nbsp; D = ${sf.toFixed(3)} / P`;
 
@@ -799,10 +801,9 @@
     const distSeries = [], numSeries = [];
     let maxDF = 1, maxDN = 1;
     lastCfpAnalyzed.forEach((a) => {
-      const idxS = a.diams.map((d, i) => [d, i]).sort((u, v) => u[0] - v[0]);
-      const ds = idxS.map((u) => u[0]);
-      const df = idxS.map((u) => a.diffFlow[u[1]]);
-      const dn = idxS.map((u) => a.diffNum[u[1]]);
+      const ds = a.psdD || a.diams;
+      const df = a.psdDiffFlow || a.diffFlow;
+      const dn = a.psdDiffNum || a.diffNum;
       ds.forEach((d, k) => {
         if (d >= dMinPlot && d <= dMaxPlot) {
           maxDF = Math.max(maxDF, df[k]);
@@ -888,6 +889,9 @@
             }
             if (parsed.meta.theta !== null) $("#poro-theta").value = parsed.meta.theta.toFixed(1);
             if (parsed.meta.thicknessUm) $("#poro-thickness").value = Math.round(parsed.meta.thicknessUm);
+            if (parsed.meta.smoothPoreSize && $("#poro-psd-smooth")) {
+              $("#poro-psd-smooth").value = Math.min(0.25, parsed.meta.smoothPoreSize).toFixed(2);
+            }
             addCfpSample(parsed.name, parsed.p, parsed.wet, parsed.dry, parsed.meta);
             return;
           }
@@ -913,7 +917,7 @@
       runCfpAnalysis();
     }
   });
-  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-log-x", "#poro-range-mode", "#poro-dmin", "#poro-dmax", "#poro-qmax", "#poro-ymax"].forEach((id) => {
+  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-psd-smooth", "#poro-log-x", "#poro-range-mode", "#poro-dmin", "#poro-dmax", "#poro-qmax", "#poro-ymax"].forEach((id) => {
     $(id)?.addEventListener("input", runCfpAnalysis);
     $(id)?.addEventListener("change", runCfpAnalysis);
   });

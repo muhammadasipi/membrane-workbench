@@ -388,6 +388,36 @@
     const sumHp = hpW.reduce((a, b) => a + b, 0);
     const diffNum = hpW.map((w) => (sumHp > 0 ? (100 * w) / sumHp : 0));
 
+    const idxS = diams.map((d, i) => [d, i]).sort((u, v) => u[0] - v[0]);
+    const ds = idxS.map((u) => u[0]);
+    const dfSorted = idxS.map((u) => diffFlow[u[1]]);
+    const dnSorted = idxS.map((u) => diffNum[u[1]]);
+    const psdSmoothFrac = Math.max(0, opts.psdSmoothFrac || 0);
+    let psdD = ds, psdDiffFlow = dfSorted, psdDiffNum = dnSorted;
+    if (psdSmoothFrac > 0 && ds.length >= 5) {
+      const dLo = ds[0], dHi = ds[ds.length - 1], dSpan = Math.max(1e-6, dHi - dLo);
+      const sigma = Math.max(0.008 * dHi, psdSmoothFrac * 0.35 * dSpan);
+      const inv2s2 = 1 / (2 * sigma * sigma);
+      const M = 140;
+      psdD = [];
+      psdDiffFlow = [];
+      psdDiffNum = [];
+      for (let m = 0; m < M; m++) {
+        const dg = dLo + (dSpan * m) / (M - 1);
+        let sw = 0, sf = 0, sn = 0;
+        for (let k = 0; k < ds.length; k++) {
+          const dist = dg - ds[k];
+          const w = Math.exp(-dist * dist * inv2s2);
+          sw += w;
+          sf += w * dfSorted[k];
+          sn += w * dnSorted[k];
+        }
+        psdD.push(dg);
+        psdDiffFlow.push(sw > 1e-12 ? sf / sw : 0);
+        psdDiffNum.push(sw > 1e-12 ? sn / sw : 0);
+      }
+    }
+
     const spp = pBar.reduce((a, p) => a + p * p, 0);
     const spq = pBar.reduce((a, p, i) => a + p * dryS[i], 0);
     const slope = spp > 0 ? spq / spp : 0;
@@ -432,6 +462,7 @@
       name: raw.name,
       color: raw.color,
       pBar, wetS, dryS, halfDry, diams, cumMono, diffFlow, diffNum,
+      psdD, psdDiffFlow, psdDiffNum,
       dBp, pBp, dMfp, pMfp, dMin, pMin,
       ratioBpMfp: dBp && dMfp ? dBp / dMfp : null,
       gasPerm, kDarcyUm2, sizeFactor, diags,
@@ -496,6 +527,7 @@
         areaCm2: numOrNull(kv.SampleHA),
         thicknessUm: numOrNull(kv.SampleThk),
         fluidName: kv.FluidName || null,
+        smoothPoreSize: numOrNull(kv.SmoothPoreSize),
         pressureDrop: hasDrop ? { peakBar, endBar, targetBar } : null,
       },
     };
