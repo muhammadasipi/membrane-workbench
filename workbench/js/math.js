@@ -395,6 +395,33 @@
     const kDarcyUm2 = ((slope * (1e-3 / 60) * 1.81e-5 * (opts.thicknessUm * 1e-6)) / ((opts.areaCm2 * 1e-4) * 1e5)) * 1e12;
 
     const diags = [];
+    if (raw.meta && raw.meta.pressureDrop) {
+      const pd = raw.meta.pressureDrop;
+      diags.push({
+        cls: "diag-err",
+        txt: `Inlet gas pressure stalled at ${pd.peakBar.toFixed(2)} bar (dropped to ${pd.endBar.toFixed(2)} bar vs ${pd.targetBar.toFixed(2)} bar target) — check inlet supply >= P_max + 1.0 bar. Analyzed monotonic ramp up to ${pd.peakBar.toFixed(2)} bar.`,
+      });
+    }
+    const maxFlow = Math.max(1e-9, ...wetS, ...dryS);
+    let activePts = 0, wetGtDry = 0;
+    for (let i = 0; i < n; i++) {
+      if (Math.max(wetS[i], dryS[i]) > 0.02 * maxFlow) {
+        activePts++;
+        if (wetS[i] > dryS[i] * 1.05) wetGtDry++;
+      }
+    }
+    if (activePts > 0 && wetGtDry / activePts >= 0.25) {
+      const pctInv = Math.round((100 * wetGtDry) / activePts);
+      diags.push({
+        cls: "diag-err",
+        txt: `Wet flow exceeds dry flow across ${pctInv}% of active points (peak wet ${Math.max(...wetS).toFixed(2)} vs dry ${Math.max(...dryS).toFixed(2)} L/min) — check for swelling/compaction, incomplete drying, swapped runs, or O-ring leak. PSD is not valid until Dry >= Wet.`,
+      });
+    } else if (wetGtDry > 0) {
+      diags.push({
+        cls: "diag-warn",
+        txt: `Wet flow exceeds dry flow by >5% at ${wetGtDry} point(s) — check sample stretching or O-ring seal.`,
+      });
+    }
     if (cumRaw[0] > 5) diags.push({ cls: "diag-warn", txt: `Start pressure too high (wet flow starts at ${cumRaw[0].toFixed(1)}% of dry flow — increase Max Pore setting).` });
     if (cumRaw[n - 1] < 95) diags.push({ cls: "diag-warn", txt: `End pressure too low (wet flow reaches ${cumRaw[n - 1].toFixed(1)}% < 98% — decrease Min Pore setting).` });
     if (pBp && pBar[0] < 0.4 * pBp) diags.push({ cls: "diag-info", txt: `Start pressure (${pBar[0].toFixed(3)} bar) < 40% of P_bp (${pBp.toFixed(3)} bar). Setting start ~70% P_bp improves resolution.` });
@@ -408,6 +435,69 @@
       dBp, pBp, dMfp, pMfp, dMin, pMin,
       ratioBpMfp: dBp && dMfp ? dBp / dMfp : null,
       gasPerm, kDarcyUm2, sizeFactor, diags,
+    };
+  }
+
+  function parsePorFile(text, fallbackName = "Porometer Sample") {
+    const lines = String(text).split(/\r?\n/);
+    const kv = {};
+    const sections = {};
+    let cur = null;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith("[") && line.endsWith("]")) {
+        cur = line.slice(1, -1);
+        if (cur.startsWith("#")) sections[cur] = [];
+        continue;
+      }
+      if (!cur) continue;
+      if (cur.startsWith("#")) {
+        const v = Number(line);
+        if (Number.isFinite(v)) sections[cur].push(v);
+      } else {
+        const eq = line.indexOf("=");
+        if (eq > 0) kv[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+      }
+    }
+    const pSet = sections["#PressureWet"] || sections["#PressureDry"] || [];
+    const pWet = (sections["#RealPressureWet"] && sections["#RealPressureWet"].length) ? sections["#RealPressureWet"] : pSet;
+    const fWet = sections["#RawFlowWet"] || [];
+    const fDry = sections["#RawFlowDry"] || [];
+    const n = Math.min(pWet.length, fWet.length, fDry.length);
+    if (n < 5) return null;
+
+    let peakIdx = 0;
+    for (let i = 1; i < n; i++) {
+      if (pWet[i] > pWet[peakIdx]) peakIdx = i;
+    }
+    const peakBar = pWet[peakIdx];
+    const endBar = pWet[n - 1];
+    const targetBar = pSet.length ? Math.max(...pSet) : peakBar;
+    const hasDrop = (peakIdx < n - 3 && endBar < peakBar * 0.96) || (targetBar > 0 && peakBar < targetBar * 0.90);
+    const useN = hasDrop && peakIdx >= 5 ? peakIdx + 1 : n;
+
+    const rows = [];
+    for (let i = 0; i < useN; i++) {
+      if (pWet[i] > 0) rows.push([pWet[i], Math.max(0, fWet[i]), Math.max(0, fDry[i])]);
+    }
+    if (rows.length < 5) return null;
+    rows.sort((a, b) => a[0] - b[0]);
+
+    const numOrNull = (s) => { const v = Number(s); return Number.isFinite(v) && v > 0 ? v : null; };
+    return {
+      name: kv.SampleID || fallbackName,
+      p: rows.map((r) => r[0]),
+      wet: rows.map((r) => r[1]),
+      dry: rows.map((r) => r[2]),
+      meta: {
+        gamma: numOrNull(kv.SurfaceTens),
+        theta: Number.isFinite(Number(kv.ContactAng)) ? Math.max(0, Number(kv.ContactAng)) : null,
+        areaCm2: numOrNull(kv.SampleHA),
+        thicknessUm: numOrNull(kv.SampleThk),
+        fluidName: kv.FluidName || null,
+        pressureDrop: hasDrop ? { peakBar, endBar, targetBar } : null,
+      },
     };
   }
 
@@ -434,6 +524,7 @@
     reverseEstimateCfpWindow,
     detectBreakthrough,
     analyzePorometrySample,
+    parsePorFile,
     pearsonR,
   };
 })(window);

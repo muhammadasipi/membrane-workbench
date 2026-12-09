@@ -135,6 +135,68 @@ def load_porometry_csv(path: str) -> Tuple[List[float], List[float], List[float]
     return [t[0] for t in data], [t[1] for t in data], [t[2] for t in data]
 
 
+def load_porometry_por(path: str) -> Tuple[List[float], List[float], List[float], Dict]:
+    with open(path, "r", encoding="latin-1") as f:
+        lines = f.read().splitlines()
+    kv: Dict[str, str] = {}
+    sections: Dict[str, List[float]] = {}
+    cur: Optional[str] = None
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            cur = line[1:-1]
+            if cur.startswith("#"):
+                sections[cur] = []
+            continue
+        if cur is None:
+            continue
+        if cur.startswith("#"):
+            try:
+                sections[cur].append(float(line))
+            except ValueError:
+                pass
+        elif "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+
+    p_set = sections.get("#PressureWet") or sections.get("#PressureDry") or []
+    p_wet = sections.get("#RealPressureWet") or p_set
+    f_wet = sections.get("#RawFlowWet") or []
+    f_dry = sections.get("#RawFlowDry") or []
+    n = min(len(p_wet), len(f_wet), len(f_dry))
+    if n < 5:
+        raise ValueError(f"Invalid .por file (need >= 5 wet/dry points): {path}")
+
+    peak_idx = max(range(n), key=lambda i: p_wet[i])
+    peak_bar = p_wet[peak_idx]
+    end_bar = p_wet[n - 1]
+    target_bar = max(p_set) if p_set else peak_bar
+    has_drop = (peak_idx < n - 3 and end_bar < peak_bar * 0.96) or (target_bar > 0 and peak_bar < target_bar * 0.90)
+    use_n = (peak_idx + 1) if (has_drop and peak_idx >= 5) else n
+
+    data = [(p_wet[i], max(0.0, f_wet[i]), max(0.0, f_dry[i])) for i in range(use_n) if p_wet[i] > 0]
+    data.sort(key=lambda t: t[0])
+
+    def opt_float(key: str) -> Optional[float]:
+        try:
+            v = float(kv[key])
+            return v if v > 0 else None
+        except (KeyError, ValueError):
+            return None
+
+    meta = {
+        "sample_id": kv.get("SampleID") or os.path.splitext(os.path.basename(path))[0],
+        "gamma_mn_m": opt_float("SurfaceTens"),
+        "theta_deg": float(kv["ContactAng"]) if "ContactAng" in kv else None,
+        "area_cm2": opt_float("SampleHA"),
+        "thickness_um": opt_float("SampleThk"),
+        "pressure_drop": {"peak_bar": peak_bar, "end_bar": end_bar, "target_bar": target_bar} if has_drop else None,
+    }
+    return [t[0] for t in data], [t[1] for t in data], [t[2] for t in data], meta
+
+
 def analyze_porometry(
     pressures: List[float],
     wet_flow: List[float],
@@ -147,6 +209,7 @@ def analyze_porometry(
     smooth_frac: float = 0.06,
     pressure_unit: str = "bar",
     label: str = "Sample",
+    pressure_drop: Optional[Dict] = None,
 ) -> Dict:
     unit_scale = {"bar": 1.0, "psi": 0.06894757, "kpa": 0.01, "mpa": 10.0, "pa": 1e-5}
     scale = unit_scale.get(pressure_unit.lower())
@@ -217,13 +280,24 @@ def analyze_porometry(
     k_darcy_um2 = ((slope * (1e-3 / 60.0) * 1.81e-5 * (thickness_um * 1e-6)) / ((area_cm2 * 1e-4) * 1e5)) * 1e12
 
     diagnostics = []
+    if pressure_drop:
+        diagnostics.append({
+            "severity": "ERROR",
+            "code": "INLET_PRESSURE_DROP",
+            "message": f"Inlet gas pressure stalled at {pressure_drop['peak_bar']:.2f} bar (dropped to {pressure_drop['end_bar']:.2f} bar vs {pressure_drop['target_bar']:.2f} bar target).",
+        })
     if cum_flow_pct[0] > 5.0:
         diagnostics.append({"severity": "WARNING", "code": "MAX_PORE_TOO_SMALL", "message": f"Wet flow starts at {cum_flow_pct[0]:.1f}% of dry flow — start pressure too high."})
     if cum_flow_pct[-1] < 95.0:
         diagnostics.append({"severity": "WARNING", "code": "MIN_PORE_TOO_LARGE", "message": f"Wet flow reaches {cum_flow_pct[-1]:.1f}% (< 98%) — end pressure too low."})
     if p_bp and p_bar[0] < 0.4 * p_bp:
         diagnostics.append({"severity": "INFO", "code": "START_PRESSURE_LOW", "message": f"Start pressure ({p_bar[0]:.3f} bar) < 40% of P_bp ({p_bp:.3f} bar); raising start pressure to ~70% P_bp improves resolution."})
-    if any(w > d * 1.05 for w, d in zip(wet_s, dry_s)):
+    max_q = max(max(wet_s), max(dry_s), 1e-9)
+    active_pts = [(w, d) for w, d in zip(wet_s, dry_s) if max(w, d) > 0.02 * max_q]
+    inv_pts = sum(1 for w, d in active_pts if w > d * 1.05)
+    if active_pts and inv_pts / len(active_pts) >= 0.25:
+        diagnostics.append({"severity": "ERROR", "code": "WET_EXCEEDS_DRY_INVERSION", "message": f"Wet flow exceeds dry flow across {100 * inv_pts / len(active_pts):.0f}% of active points — check swelling/compaction, incomplete drying, or swapped runs."})
+    elif inv_pts > 0:
         diagnostics.append({"severity": "WARNING", "code": "WET_EXCEEDS_DRY", "message": "Wet flow exceeds dry flow by > 5% — check sample stretching or O-ring seal."})
     if not diagnostics:
         diagnostics.append({"severity": "OK", "code": "IDEAL_RUN", "message": "Clean S-curve transition, clear Bubble Point, and >= 98% wet/dry convergence."})
@@ -316,12 +390,12 @@ def write_svg_overlay(results: List[Dict], svg_path: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Brand-neutral Capillary Flow Porometry Analyzer.")
-    parser.add_argument("input_csv", nargs="*", help="One or more CSV/TXT files (pressure, wet_flow, dry_flow)")
+    parser.add_argument("input_csv", nargs="*", help="One or more CSV/TXT/.POR files (pressure, wet_flow, dry_flow)")
     parser.add_argument("--demo", action="store_true")
-    parser.add_argument("--gamma", type=float, default=16.0)
-    parser.add_argument("--theta", type=float, default=0.0)
-    parser.add_argument("--area-cm2", type=float, default=3.14159)
-    parser.add_argument("--thickness-um", type=float, default=100.0)
+    parser.add_argument("--gamma", type=float, default=None)
+    parser.add_argument("--theta", type=float, default=None)
+    parser.add_argument("--area-cm2", type=float, default=None)
+    parser.add_argument("--thickness-um", type=float, default=None)
     parser.add_argument("--tortuosity", type=float, default=1.0)
     parser.add_argument("--pressure-unit", default="bar", choices=["bar", "psi", "kpa", "mpa", "pa"])
     parser.add_argument("--smooth", type=float, default=0.06)
@@ -335,22 +409,27 @@ def main() -> int:
         generate_demo_csv(demo_p, mfp_um=1.0)
         paths = [demo_p]
     elif not paths:
-        parser.error("Provide one or more CSV paths or --demo.")
+        parser.error("Provide one or more CSV/.POR paths or --demo.")
 
     results = []
     for idx, p in enumerate(paths):
-        pr, wet, dry = load_porometry_csv(p)
-        lbl = os.path.splitext(os.path.basename(p))[0]
+        meta = {}
+        if p.lower().endswith(".por"):
+            pr, wet, dry, meta = load_porometry_por(p)
+        else:
+            pr, wet, dry = load_porometry_csv(p)
+        lbl = meta.get("sample_id") or os.path.splitext(os.path.basename(p))[0]
         res = analyze_porometry(
             pr, wet, dry,
-            gamma_mn_m=args.gamma,
-            theta_deg=args.theta,
-            area_cm2=args.area_cm2,
-            thickness_um=args.thickness_um,
+            gamma_mn_m=args.gamma if args.gamma is not None else (meta.get("gamma_mn_m") or 16.0),
+            theta_deg=args.theta if args.theta is not None else (meta.get("theta_deg") if meta.get("theta_deg") is not None else 0.0),
+            area_cm2=args.area_cm2 if args.area_cm2 is not None else (meta.get("area_cm2") or 3.14159),
+            thickness_um=args.thickness_um if args.thickness_um is not None else (meta.get("thickness_um") or 100.0),
             tortuosity=args.tortuosity,
             smooth_frac=args.smooth,
             pressure_unit=args.pressure_unit,
             label=lbl,
+            pressure_drop=meta.get("pressure_drop"),
         )
         results.append(res)
         csv_path = os.path.join(args.out_dir, f"{lbl}_processed.csv")

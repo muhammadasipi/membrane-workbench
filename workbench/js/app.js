@@ -638,10 +638,10 @@
     return { name: meta.name, p, wet, dry };
   }
 
-  function addCfpSample(name, p, wet, dry) {
+  function addCfpSample(name, p, wet, dry, meta = null) {
     const id = `cfp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const color = OVERLAY_COLORS[cfpSamples.length % OVERLAY_COLORS.length];
-    cfpSamples.push({ id, name, color, visible: true, p, wet, dry });
+    cfpSamples.push({ id, name, color, visible: true, p, wet, dry, meta });
     activeCfpId = id;
     if (cfpSamples.length > 5) cfpSamples.shift();
     renderCfpOverlayList();
@@ -805,7 +805,23 @@
     Array.from(e.target.files || []).forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => {
-        const lines = String(reader.result).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const text = String(reader.result);
+        const baseName = file.name.replace(/\.[^.]+$/, "");
+        if (/\.por$/i.test(file.name) || text.includes("[#RawFlowWet]")) {
+          const parsed = M.parsePorFile(text, baseName);
+          if (parsed) {
+            $("#poro-punit").value = "bar";
+            if (parsed.meta.gamma) {
+              $("#poro-fluid").value = "custom";
+              $("#poro-gamma").value = parsed.meta.gamma.toFixed(2);
+            }
+            if (parsed.meta.theta !== null) $("#poro-theta").value = parsed.meta.theta.toFixed(1);
+            if (parsed.meta.thicknessUm) $("#poro-thickness").value = Math.round(parsed.meta.thicknessUm);
+            addCfpSample(parsed.name, parsed.p, parsed.wet, parsed.dry, parsed.meta);
+            return;
+          }
+        }
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         const rows = [];
         lines.forEach((l) => {
           const c = l.split(/[,;\t\s]+/).map(Number);
@@ -813,7 +829,7 @@
         });
         if (rows.length >= 5) {
           rows.sort((a, b) => a[0] - b[0]);
-          addCfpSample(file.name.replace(/\.[^.]+$/, ""), rows.map((r) => r[0]), rows.map((r) => r[1]), rows.map((r) => r[2]));
+          addCfpSample(baseName, rows.map((r) => r[0]), rows.map((r) => r[1]), rows.map((r) => r[2]));
         }
       };
       reader.readAsText(file);
