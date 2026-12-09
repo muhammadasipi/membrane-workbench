@@ -719,8 +719,58 @@
 
     // Render 3 Overlay SVG Charts
     const logX = $("#poro-log-x").checked;
+    const rangeMode = $("#poro-range-mode")?.value || "original";
+    const customBox = $("#poro-custom-range");
+    if (customBox) customBox.hidden = rangeMode !== "custom";
+
     const allP = lastCfpAnalyzed.flatMap((a) => a.pBar);
     const allQ = lastCfpAnalyzed.flatMap((a) => [...a.dryS, ...a.wetS]);
+    const allD = lastCfpAnalyzed.flatMap((a) => a.diams);
+    const dMinFull = Math.min(...allD), dMaxFull = Math.max(...allD);
+    const pMinFull = Math.min(...allP), pMaxFull = Math.max(...allP);
+
+    let dMinPlot = dMinFull, dMaxPlot = dMaxFull;
+    if (rangeMode === "zoom") {
+      const actD = [];
+      lastCfpAnalyzed.forEach((a) => {
+        a.diams.forEach((d, i) => {
+          if (a.diffFlow[i] > 0.2 || a.diffNum[i] > 0.2) actD.push(d);
+        });
+      });
+      if (actD.length >= 2) {
+        const lo = Math.min(...actD), hi = Math.max(...actD);
+        const span = Math.max(0.15 * hi, hi - lo);
+        dMinPlot = Math.max(dMinFull, lo - 0.35 * span);
+        dMaxPlot = Math.min(dMaxFull, hi + 0.35 * span);
+      }
+      if ($("#poro-dmin")) $("#poro-dmin").value = dMinPlot.toFixed(2);
+      if ($("#poro-dmax")) $("#poro-dmax").value = dMaxPlot.toFixed(2);
+    } else if (rangeMode === "custom") {
+      const uMin = Number($("#poro-dmin")?.value);
+      const uMax = Number($("#poro-dmax")?.value);
+      if (Number.isFinite(uMin) && Number.isFinite(uMax) && uMax > uMin && uMin > 0) {
+        dMinPlot = uMin;
+        dMaxPlot = uMax;
+      }
+    } else {
+      if ($("#poro-dmin")) $("#poro-dmin").value = dMinFull.toFixed(2);
+      if ($("#poro-dmax")) $("#poro-dmax").value = dMaxFull.toFixed(2);
+    }
+
+    let pMinPlot = pMinFull, pMaxPlot = pMaxFull;
+    if (rangeMode !== "original") {
+      pMinPlot = Math.max(pMinFull, sf / Math.max(dMaxPlot, 1e-6));
+      pMaxPlot = Math.min(pMaxFull, sf / Math.max(dMinPlot, 1e-6));
+      if (pMaxPlot <= pMinPlot) { pMinPlot = pMinFull; pMaxPlot = pMaxFull; }
+    }
+    const visQ = lastCfpAnalyzed.flatMap((a) =>
+      a.pBar.reduce((acc, p, i) => {
+        if (p >= pMinPlot && p <= pMaxPlot) acc.push(a.dryS[i], a.wetS[i]);
+        return acc;
+      }, []),
+    );
+    const flowYMax = Math.max(1e-3, ...(visQ.length ? visQ : allQ)) * 1.10;
+
     const flowSeries = [];
     lastCfpAnalyzed.forEach((a) => {
       flowSeries.push({ name: `${a.name} Dry`, xs: a.pBar, ys: a.dryS, color: a.color, width: 1.4, dash: "4 3", opacity: 0.6 });
@@ -732,7 +782,7 @@
     C.renderSvg($("#chart-flow"), C.buildLineSvg({
       xLabel: "Applied Pressure (bar) — solid: Wet, dashed: Dry",
       yLabel: "Gas Flow Rate (L/min)",
-      xMin: Math.min(...allP), xMax: Math.max(...allP), yMin: 0, yMax: Math.max(...allQ) * 1.08,
+      xMin: pMinPlot, xMax: pMaxPlot, yMin: 0, yMax: flowYMax,
       series: flowSeries,
       markers: [
         { x: focus.pBp, color: "#d97706", label: `BP ${focus.dBp ? focus.dBp.toFixed(2) : ""}µm` },
@@ -741,15 +791,18 @@
     }));
 
     const distSeries = [], numSeries = [];
-    const allD = lastCfpAnalyzed.flatMap((a) => a.diams);
     let maxDF = 1, maxDN = 1;
     lastCfpAnalyzed.forEach((a) => {
       const idxS = a.diams.map((d, i) => [d, i]).sort((u, v) => u[0] - v[0]);
       const ds = idxS.map((u) => u[0]);
       const df = idxS.map((u) => a.diffFlow[u[1]]);
       const dn = idxS.map((u) => a.diffNum[u[1]]);
-      maxDF = Math.max(maxDF, ...df);
-      maxDN = Math.max(maxDN, ...dn);
+      ds.forEach((d, k) => {
+        if (d >= dMinPlot && d <= dMaxPlot) {
+          maxDF = Math.max(maxDF, df[k]);
+          maxDN = Math.max(maxDN, dn[k]);
+        }
+      });
       distSeries.push({ name: `${a.name} Diff%`, xs: ds, ys: df, color: a.color, width: 2.2, area: lastCfpAnalyzed.length === 1 });
       numSeries.push({ name: `${a.name} Num%`, xs: ds, ys: dn, color: a.color, width: 2.2, area: lastCfpAnalyzed.length === 1 });
     });
@@ -757,7 +810,7 @@
     C.renderSvg($("#chart-dist"), C.buildLineSvg({
       xLabel: `Pore Throat Diameter (µm)${logX ? " — Log Scale" : ""}`,
       yLabel: "Differential Flow (%)",
-      xMin: Math.min(...allD), xMax: Math.max(...allD), yMin: 0, yMax: maxDF * 1.15, logX,
+      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: maxDF * 1.15, logX,
       series: distSeries,
       markers: [{ x: focus.dMfp, color: focus.color, label: `MFP ${focus.dMfp ? focus.dMfp.toFixed(3) : ""}µm` }],
     }));
@@ -766,7 +819,7 @@
       width: 960, height: 215,
       xLabel: `Pore Throat Diameter (µm)${logX ? " — Log Scale" : ""}`,
       yLabel: "Relative Pore Number (%)",
-      xMin: Math.min(...allD), xMax: Math.max(...allD), yMin: 0, yMax: maxDN * 1.15, logX,
+      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: maxDN * 1.15, logX,
       series: numSeries,
       markers: [{ x: focus.dMfp, color: focus.color, label: `MFP ${focus.dMfp ? focus.dMfp.toFixed(3) : ""}µm` }],
     }));
@@ -842,9 +895,9 @@
       runCfpAnalysis();
     }
   });
-  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-log-x"].forEach((id) => {
-    $(id).addEventListener("input", runCfpAnalysis);
-    $(id).addEventListener("change", runCfpAnalysis);
+  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-log-x", "#poro-range-mode", "#poro-dmin", "#poro-dmax"].forEach((id) => {
+    $(id)?.addEventListener("input", runCfpAnalysis);
+    $(id)?.addEventListener("change", runCfpAnalysis);
   });
   $("#btn-export-svg").addEventListener("click", () => C.downloadSvg($("#chart-flow svg"), `${state.activeSampleId}_cfp_flow.svg`, `${state.activeSampleId} — Capillary Flow Porometry`));
   $("#btn-export-png").addEventListener("click", () => C.downloadPng300Dpi($("#chart-dist svg"), `${state.activeSampleId}_cfp_dist_300dpi.png`, `${state.activeSampleId} — Pore Size Distribution`));

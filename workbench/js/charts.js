@@ -98,10 +98,12 @@
               <text x="${Math.min(width - padR - 4, xm + 4).toFixed(1)}" y="${padT + 12 + idx * 13}" font-size="10" font-weight="600" fill="${m.color}">${m.label}</text>`;
     }).join("");
 
+    const clipId = `clip_${Math.random().toString(36).slice(2, 9)}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
+      <defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${width - padL - padR}" height="${height - padT - padB}"/></clipPath></defs>
       ${grid}
       <rect x="${padL}" y="${padT}" width="${width - padL - padR}" height="${height - padT - padB}" fill="none" stroke="currentColor" stroke-opacity="0.25"/>
-      ${paths}
+      <g clip-path="url(#${clipId})">${paths}</g>
       ${mEls}
       <text x="${(padL + width - padR) / 2}" y="${height - 7}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.82">${xLabel}</text>
       <text x="14" y="${(padT + height - padB) / 2}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.82" transform="rotate(-90 14 ${(padT + height - padB) / 2})">${yLabel}</text>
