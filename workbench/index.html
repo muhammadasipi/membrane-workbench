@@ -394,16 +394,18 @@
             </div>
 
             <div class="field-group">
-              <label for="poro-range-mode">Plot X-Range Mode</label>
+              <label for="poro-range-mode">Plot Axis Range Mode</label>
               <select id="poro-range-mode">
                 <option value="original">Original (Full Scan)</option>
                 <option value="zoom">Auto-Zoom (Peak Window)</option>
-                <option value="custom">Custom Diameter Range</option>
+                <option value="custom">Custom X &amp; Y Range</option>
               </select>
             </div>
             <div class="grid-2" id="poro-custom-range" hidden>
               <div class="field-group"><label for="poro-dmin">Min D (&mu;m)</label><input type="number" id="poro-dmin" value="0.50" step="0.05" min="0.001"></div>
               <div class="field-group"><label for="poro-dmax">Max D (&mu;m)</label><input type="number" id="poro-dmax" value="2.50" step="0.05" min="0.002"></div>
+              <div class="field-group"><label for="poro-qmax">Max Flow (L/m)</label><input type="number" id="poro-qmax" value="25.0" step="1" min="0.1"></div>
+              <div class="field-group"><label for="poro-ymax">Max PSD (%)</label><input type="number" id="poro-ymax" value="40.0" step="1" min="1"></div>
             </div>
 
             <div class="btn-row">

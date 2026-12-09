@@ -769,7 +769,13 @@
         return acc;
       }, []),
     );
-    const flowYMax = Math.max(1e-3, ...(visQ.length ? visQ : allQ)) * 1.10;
+    let flowYMax = Math.max(1e-3, ...(visQ.length ? visQ : allQ)) * 1.10;
+    if (rangeMode === "custom") {
+      const uQ = Number($("#poro-qmax")?.value);
+      if (Number.isFinite(uQ) && uQ > 0) flowYMax = uQ;
+    } else if ($("#poro-qmax")) {
+      $("#poro-qmax").value = flowYMax.toFixed(1);
+    }
 
     const flowSeries = [];
     lastCfpAnalyzed.forEach((a) => {
@@ -807,10 +813,22 @@
       numSeries.push({ name: `${a.name} Num%`, xs: ds, ys: dn, color: a.color, width: 2.2, area: lastCfpAnalyzed.length === 1 });
     });
 
+    let distYMax = maxDF * 1.15;
+    let numYMax = maxDN * 1.15;
+    if (rangeMode === "custom") {
+      const uY = Number($("#poro-ymax")?.value);
+      if (Number.isFinite(uY) && uY > 0) {
+        distYMax = uY;
+        numYMax = uY;
+      }
+    } else if ($("#poro-ymax")) {
+      $("#poro-ymax").value = Math.max(distYMax, numYMax).toFixed(1);
+    }
+
     C.renderSvg($("#chart-dist"), C.buildLineSvg({
       xLabel: `Pore Throat Diameter (µm)${logX ? " — Log Scale" : ""}`,
       yLabel: "Differential Flow (%)",
-      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: maxDF * 1.15, logX,
+      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: distYMax, logX,
       series: distSeries,
       markers: [{ x: focus.dMfp, color: focus.color, label: `MFP ${focus.dMfp ? focus.dMfp.toFixed(3) : ""}µm` }],
     }));
@@ -819,7 +837,7 @@
       width: 960, height: 215,
       xLabel: `Pore Throat Diameter (µm)${logX ? " — Log Scale" : ""}`,
       yLabel: "Relative Pore Number (%)",
-      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: maxDN * 1.15, logX,
+      xMin: dMinPlot, xMax: dMaxPlot, yMin: 0, yMax: numYMax, logX,
       series: numSeries,
       markers: [{ x: focus.dMfp, color: focus.color, label: `MFP ${focus.dMfp ? focus.dMfp.toFixed(3) : ""}µm` }],
     }));
@@ -895,7 +913,7 @@
       runCfpAnalysis();
     }
   });
-  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-log-x", "#poro-range-mode", "#poro-dmin", "#poro-dmax"].forEach((id) => {
+  ["#poro-punit", "#poro-gamma", "#poro-theta", "#poro-holder", "#poro-thickness", "#poro-smooth", "#poro-log-x", "#poro-range-mode", "#poro-dmin", "#poro-dmax", "#poro-qmax", "#poro-ymax"].forEach((id) => {
     $(id)?.addEventListener("input", runCfpAnalysis);
     $(id)?.addEventListener("change", runCfpAnalysis);
   });
