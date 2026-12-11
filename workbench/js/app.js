@@ -51,10 +51,12 @@
     });
     targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (targetTab.dataset.panel === "panel-tools") {
-      const wgmdFrame = $("#wgmd-iframe");
-      if (wgmdFrame && !wgmdFrame.getAttribute("src") && wgmdFrame.dataset.src) {
-        wgmdFrame.setAttribute("src", wgmdFrame.dataset.src);
-      }
+      ["#wgmd-iframe", "#espin-iframe"].forEach((sel) => {
+        const frm = $(sel);
+        if (frm && !frm.getAttribute("src") && frm.dataset.src) {
+          frm.setAttribute("src", frm.dataset.src);
+        }
+      });
     }
     if (shouldFocus) targetTab.focus();
   }
@@ -1231,6 +1233,23 @@
   mdPmdBtn?.addEventListener("click", () => { activeMdMod = "pmd"; updateMdFrame(); });
   wgmdFigBtn?.addEventListener("click", () => { activeMdLayout = "figure"; updateMdFrame(); });
   wgmdSheetBtn?.addEventListener("click", () => { activeMdLayout = "sheet"; updateMdFrame(); });
+
+  const espinFrame = $("#espin-iframe");
+  const espinFigBtn = $("#espin-mode-fig");
+  const espinSheetBtn = $("#espin-mode-sheet");
+  let activeEspinLayout = "figure";
+  function updateEspinFrame() {
+    if (!espinFrame) return;
+    const isSheet = activeEspinLayout === "sheet";
+    espinFrame.classList.toggle("sheet-mode", isSheet);
+    espinFigBtn?.classList.toggle("btn-primary", !isSheet);
+    espinFigBtn?.classList.toggle("btn-ghost", isSheet);
+    espinSheetBtn?.classList.toggle("btn-primary", isSheet);
+    espinSheetBtn?.classList.toggle("btn-ghost", !isSheet);
+    espinFrame.setAttribute("src", `./wgmd/?m=espin&layout=${activeEspinLayout}`);
+  }
+  espinFigBtn?.addEventListener("click", () => { activeEspinLayout = "figure"; updateEspinFrame(); });
+  espinSheetBtn?.addEventListener("click", () => { activeEspinLayout = "sheet"; updateEspinFrame(); });
 
   loadPersisted();
   loadSfePreset();

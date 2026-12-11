@@ -40,6 +40,7 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
   (mech.layers || []).forEach((l) => { layers[l.key] = l.on !== false; });
   const initParams = {};
   (mech.params || []).forEach((p) => { initParams[p.key] = p.value; });
+  (mech.choices || []).forEach((c) => { initParams[c.key] = c.value; });
   const state = {
     theta: mech.start ?? 0,        // the ONE driver variable: cycle degrees, unbounded
     playing: !reduceMotion,
@@ -150,6 +151,21 @@ export function createSheet(mech, { layout: forcedLayout } = {}) {
     };
     el.addEventListener('input', syncParam);
     syncParam();
+  });
+
+  (mech.choices || []).forEach((c) => {
+    const group = $(`choice_${c.key}`);
+    const valEl = $(`choiceVal_${c.key}`);
+    if (!group) return;
+    const btns = [...group.querySelectorAll('button')];
+    const syncChoice = (val) => {
+      state.params[c.key] = val;
+      btns.forEach((b) => b.classList.toggle('on', b.dataset.v === val));
+      const opt = c.options.find((o) => o.value === val);
+      if (valEl && opt) valEl.textContent = opt.label;
+    };
+    btns.forEach((b) => b.addEventListener('click', () => syncChoice(b.dataset.v)));
+    syncChoice(c.value);
   });
 
   document.querySelectorAll('#slowSeg button').forEach((b) => b.addEventListener('click', () => {
@@ -637,6 +653,8 @@ function buildDom(mech, figure) {
     ? `<nav class="mech-switch" aria-label="Membrane distillation mode">${m.siblings.map((s) => `<a href="?m=${encodeURIComponent(s.id)}&layout=${figure ? 'figure' : 'sheet'}"${s.id === mech.id ? ' class="on"' : ''}>${esc(s.label)}</a>`).join('')}</nav>`
     : '';
 
+  const figChoices = (mech.choices || []).map((c) => `<div class="seg" id="choice_${esc(c.key)}" role="group" aria-label="${esc(c.label)}">${c.options.map((o) => `<button type="button" data-v="${esc(o.value)}"${o.value === c.value ? ' class="on"' : ''}>${esc(o.label)}</button>`).join('')}</div>`).join('');
+
   if (figure) {
     document.body.insertAdjacentHTML('afterbegin', `
       <div class="card" aria-hidden="true"></div>
@@ -653,6 +671,7 @@ function buildDom(mech, figure) {
           ${transport}
           <div class="seg" id="slowSeg" role="group" aria-label="Speed">${speeds}</div>
           <div class="ctrl ctrl-inline"><label for="drive">${esc(D.inputLabel)}</label><input type="range" id="drive" min="0" max="100"><span id="driveVal"></span></div>
+          ${figChoices}
           ${actions ? `<div class="acts">${actions}</div>` : ''}
           ${focusSeg}
           <span class="orbit-hint">Drag to orbit</span>
@@ -661,8 +680,12 @@ function buildDom(mech, figure) {
     return;
   }
 
-  const paramControls = (mech.params || []).length
-    ? `<div class="param-group">${mech.params.map((p) => `<div class="param-row"><div class="ctrl-row"><label for="param_${esc(p.key)}">${esc(p.label)}</label><span id="paramVal_${esc(p.key)}">${esc(p.format ? p.format(p.value) : String(p.value))}</span></div><input type="range" id="param_${esc(p.key)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}"></div>`).join('')}</div>`
+  const choiceControls = (mech.choices || []).map((c) => {
+    const curOpt = c.options.find((o) => o.value === c.value) || c.options[0];
+    return `<div class="param-row"><div class="ctrl-row"><label>${esc(c.label)}</label><span id="choiceVal_${esc(c.key)}">${esc(curOpt ? curOpt.label : '')}</span></div><div class="seg seg-wide" id="choice_${esc(c.key)}" role="group" aria-label="${esc(c.label)}">${c.options.map((o) => `<button type="button" data-v="${esc(o.value)}"${o.value === c.value ? ' class="on"' : ''}>${esc(o.label)}</button>`).join('')}</div></div>`;
+  }).join('');
+  const paramControls = ((mech.choices || []).length || (mech.params || []).length)
+    ? `<div class="param-group">${choiceControls}${(mech.params || []).map((p) => `<div class="param-row"><div class="ctrl-row"><label for="param_${esc(p.key)}">${esc(p.label)}</label><span id="paramVal_${esc(p.key)}">${esc(p.format ? p.format(p.value) : String(p.value))}</span></div><input type="range" id="param_${esc(p.key)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}"></div>`).join('')}</div>`
     : '';
   document.body.insertAdjacentHTML('afterbegin', `
     <main class="layout">
